@@ -217,6 +217,56 @@ const run = async () => {
       'move onto the checkPhoneExistsSafe callable and a server-side PIN check');
   }
 
+  // ── News Feed: admins publish, users submit for review ──────
+  {
+    const ADMIN_UID = 'phone_9990003333';
+    const vTok = await tokenFor(VICTIM_UID);
+    const aTok = await tokenFor(ATTACKER_UID);
+    const adminTok = await tokenFor(ADMIN_UID);
+    await write(`admins/${ADMIN_UID}`, 'admin', true);
+    const post = (uid, status) => ({ id: 'x', imageUrl: 'https://x/i.jpg', createdBy: uid, createdAt: Date.now(), status });
+
+    console.log('\nNews Feed');
+    mustWork('user publishes own poster straight away', await write('newsFeed/n1', vTok, post(VICTIM_UID, 'published')));
+    attack('user posts in someone else\'s name', await write('newsFeed/n3', aTok, post(VICTIM_UID, 'published')));
+    attack('user creates a poster already marked rejected', await write('newsFeed/n2', vTok, post(VICTIM_UID, 'rejected')));
+    attack('user posts with a far-future date to jump to the top', await write('newsFeed/n5', vTok, { ...post(VICTIM_UID, 'published'), createdAt: 9999999999999 }));
+    attack('user posts a non-https image link', await write('newsFeed/n6', vTok, { ...post(VICTIM_UID, 'published'), imageUrl: 'javascript:alert(1)', createdAt: Date.now() }));
+    attack('other user edits a poster', await patch('newsFeed/n1', aTok, { caption: 'hijacked' }));
+    attack('other user deletes a poster', await del('newsFeed/n1', aTok));
+    attack('user grants themselves admin', await write(`admins/${ATTACKER_UID}`, aTok, true));
+    attack('user hides someone else\'s poster', await patch('newsFeed/n1', aTok, { status: 'rejected' }));
+    mustWork('owner edits own poster', await patch('newsFeed/n1', vTok, { caption: 'edited', status: 'published' }));
+    mustWork('admin publishes directly', await write('newsFeed/n4', adminTok, post(ADMIN_UID, 'published')));
+    mustWork('admin hides a user poster', await patch('newsFeed/n1', adminTok, { status: 'rejected' }));
+    attack('owner re-publishes a poster an admin hid', await patch('newsFeed/n1', vTok, { status: 'published' }));
+    mustWork('admin restores a poster', await patch('newsFeed/n1', adminTok, { status: 'published' }));
+    mustWork('signed-in user reads the feed', await read('newsFeed', aTok));
+    mustWork('owner deletes own poster', await del('newsFeed/n1', vTok));
+  }
+
+  // ── Live-stream overlay links: only the match's scorer manages them ──
+  {
+    const vTok = await tokenFor(VICTIM_UID);   // scorer of m_victim
+    const aTok = await tokenFor(ATTACKER_UID);
+    const rec = (uid, matchId) => ({ token: 'tok', matchId, ownerUid: uid, active: true, config: { template: 'classic' }, createdAt: 1 });
+    console.log('\nOverlay links');
+    mustWork('scorer creates an overlay for their match', await write('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, rec(VICTIM_UID, 'm_victim')));
+    mustWork('scorer maps the match to its link', await write('overlaysByMatch/m_victim', vTok, { token: 'tokAAAAAAAAAAAAAAAAAA', ownerUid: VICTIM_UID }));
+    attack('other user creates an overlay for a match they do not score', await write('overlays/tokBBBBBBBBBBBBBBBBBB', aTok, rec(ATTACKER_UID, 'm_victim')));
+    attack('other user claims a link in the scorer\'s name', await write('overlays/tokCCCCCCCCCCCCCCCCCC', aTok, rec(VICTIM_UID, 'm_victim')));
+    attack('other user changes the look of someone else\'s overlay', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', aTok, { config: { template: 'minimal' } }));
+    attack('other user deletes someone else\'s overlay', await del('overlays/tokAAAAAAAAAAAAAAAAAA', aTok));
+    attack('owner re-points their link at a different match', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, { matchId: 'm_other' }));
+    attack('other user reads the link index', await read('overlaysByMatch/m_victim', aTok));
+    attack('nobody can list all overlays', await read('overlays', vTok));
+    attack('signed-out caller reads an overlay', await read('overlays/tokAAAAAAAAAAAAAAAAAA', null));
+    mustWork('owner changes the look', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, { config: { template: 'minimal' } }));
+    mustWork('owner reads their own link index', await read('overlaysByMatch/m_victim', vTok));
+    mustWork('overlay page (signed in) reads by link', await read('overlays/tokAAAAAAAAAAAAAAAAAA', aTok));
+    mustWork('owner switches the overlay off', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, { active: false }));
+  }
+
   // ── Summary ────────────────────────────────────────────────
   console.log(`\n${'='.repeat(64)}`);
   console.log(`${pass} checks behaved as intended.`);

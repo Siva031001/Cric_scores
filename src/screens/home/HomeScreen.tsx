@@ -4,8 +4,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { signInAnonymously, getCurrentUser, subscribeToProfile, getUserProfile, getMyTeams, getMyHomepageMatches, getTournamentsVersion, canManageMatch } from '../../utils/firebase';
 import { AdBanner } from '../../components/AdPlaceholder';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW, GRADIENTS } from '../../constants/theme';
-import { getPublicTournaments, searchPublicTournaments, getHomePageTournaments, getTournamentDisplayStatus } from '../../utils/firebase';
-import LiveTournamentCarousel from '../../components/LiveTournamentCarousel';
+import { getPublicTournaments } from '../../utils/firebase';
+import NewsFeedCarousel from '../../components/NewsFeedCarousel';
 import AppIcon from '../../components/AppIcon';
 import Badge from '../../components/Badge';
 
@@ -19,7 +19,6 @@ export default function HomeScreen({ navigation }: any) {
   const [matches, setMatches] = useState<any[]>([]);
   const [liveMatches, setLiveMatches] = useState<any[]>([]);
   const [publicTournaments, setPublicTournaments] = useState<any[]>([]);
-  const [tournamentFilter, setTournamentFilter] = useState<'all'|'live'|'upcoming'|'completed'|'mine'>('all');
 
   // getPublicTournaments() reads the WHOLE tournaments node (each tournament
   // carries its teams, rosters, pools, fixtures and matches). Measured against
@@ -135,11 +134,9 @@ export default function HomeScreen({ navigation }: any) {
     { id: 'matches', icon: '📊', label: 'My Matches', sub: 'Stats & Overview', screen: 'MyMatches', color: COLORS.blue },
     { id: 'teams', icon: '👥', label: 'Teams', sub: 'My & Other Teams', screen: 'MyTeams', color: COLORS.teal },
     { id: 'tournament', icon: '🏆', label: 'My Tournaments', sub: 'View tournaments', screen: 'MyTournament', color: COLORS.yellow },
-    { id: 'create_t', icon: '➕', label: 'Create Tournament', sub: 'Organise a tournament', screen: 'CreateTournament', color: COLORS.orange },
     { id: 'join_captain', icon: '✉️', label: 'Join as Captain', sub: 'Enter a tournament invite code', screen: 'JoinAsCaptain', color: COLORS.blue },
     { id: 'history', icon: '📋', label: 'Match History', sub: 'Detailed stats per match', screen: 'MatchHistoryDetail', color: COLORS.purple },
     { id: 'livestream', icon: '📡', label: 'YouTube Live', sub: 'Stream live match', screen: 'LiveStream', color: COLORS.red },
-    { id: 'settings', icon: '⚙️', label: 'Settings', sub: 'Profile & preferences', screen: 'Settings', color: COLORS.textSecondary },
   ];
 
   if (loading) return <View style={st.center}><ActivityIndicator size="large" color={COLORS.primary} /></View>;
@@ -228,51 +225,12 @@ export default function HomeScreen({ navigation }: any) {
             </View>
           )}
 
-          {/* Public Tournament Discovery */}
-          <View style={{ marginBottom: 16 }}>
-            <View style={st.sectionRow}>
-              <Text style={st.sectionTitle}>Discover Tournaments</Text>
-            </View>
-            <View style={st.chipRow}>
-              {[
-                { key: 'all', label: 'All' },
-                { key: 'live', label: 'Live Now' },
-                { key: 'upcoming', label: 'Upcoming' },
-                { key: 'completed', label: 'Completed' },
-                { key: 'mine', label: 'My Tournaments' },
-              ].map((f) => (
-                <TouchableOpacity
-                  key={f.key}
-                  onPress={() => setTournamentFilter(f.key as any)}
-                  style={[st.chip, tournamentFilter === f.key && st.chipActive]}
-                >
-                  <Text style={[st.chipText, tournamentFilter === f.key && st.chipTextActive]}>{f.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            
-            <LiveTournamentCarousel
-              tournaments={(() => {
-                // Home poster carousel: Live + Upcoming only, date-derived —
-                // completed tournaments never appear here automatically,
-                // regardless of the stored status field. The "Completed"
-                // filter chip is an explicit override for anyone who wants
-                // to look back at old tournaments on purpose.
-                let list = tournamentFilter === 'completed' || tournamentFilter === 'mine'
-                  ? publicTournaments
-                  : getHomePageTournaments(publicTournaments);
-
-                if (tournamentFilter === 'completed') list = list.filter((t) => getTournamentDisplayStatus(t) === 'completed');
-                else if (tournamentFilter === 'live') list = list.filter((t) => getTournamentDisplayStatus(t) === 'live');
-                else if (tournamentFilter === 'upcoming') list = list.filter((t) => getTournamentDisplayStatus(t) === 'upcoming');
-                else if (tournamentFilter === 'mine') list = list.filter((t) => t.createdBy === getCurrentUser()?.uid);
-
-                if (search) list = searchPublicTournaments(list, search);
-                return list;
-              })()}
-              onPress={(t) => navigation.navigate('TournamentDetail', { tournamentId: t.id, viewOnly: t.createdBy !== getCurrentUser()?.uid })}
-            />
-          </View>
+          {/* News Feed (replaces the old Discover Tournaments banner).
+              Tournaments are now created / joined from My Tournaments. */}
+          <NewsFeedCarousel
+            onAdd={() => navigation.navigate('NewsFeedManage', { startNew: Date.now() })}
+            onManage={() => navigation.navigate('NewsFeedManage')}
+          />
 
           <TouchableOpacity style={st.featuredBtn} onPress={() => navigation.navigate('NewMatch')}>
             {/* Two overlapping tinted circles suggest a gradient without a

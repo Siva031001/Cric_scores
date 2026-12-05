@@ -425,6 +425,37 @@ export const getMyTournaments = async () => {
   return snaps.map(s => s.val()).filter(Boolean);
 };
 
+// Tournament.teams[] holds a COPY of each team's name/logo taken when it was
+// added, so editing the team in My Teams never reached the tournament screen.
+// Called after a team edit: patches just the logo/name fields of matching
+// entries in the user's tournaments (one small update per tournament).
+export const syncTeamToTournaments = async (teamId: string, fields: { logo?: string | null; teamName?: string }) => {
+  if (!teamId) return;
+  const tournaments = await getMyTournaments();
+  let failed = 0;
+  for (const t of tournaments as any[]) {
+    const id = t?.id ?? t?.tournamentId;
+    if (!id) continue;
+    try {
+      // Re-read just before writing: the list index must come from the
+      // freshest copy, or a team added/removed meanwhile would shift it and
+      // the wrong team would be updated.
+      const teams: any[] = (await database().ref(`tournaments/${id}/teams`).once('value')).val() ?? [];
+      const updates: Record<string, any> = {};
+      teams.forEach((tt: any, i: number) => {
+        if (tt?.teamId !== teamId) return;
+        if (fields.logo !== undefined) updates[`tournaments/${id}/teams/${i}/logo`] = fields.logo;
+        if (fields.teamName) updates[`tournaments/${id}/teams/${i}/teamName`] = fields.teamName;
+      });
+      if (Object.keys(updates).length) await database().ref().update(updates);
+    } catch (e) {
+      failed += 1; // one tournament failing must not stop the others
+    }
+  }
+  invalidateTournamentsCache();
+  if (failed) throw new Error(`${failed} tournament(s) could not be updated`);
+};
+
 export const subscribeToTournament = (id, callback) => {
   const ref = database().ref(`tournaments/${id}`);
   const listener = (snap) => callback(snap.val());
@@ -1802,4 +1833,151 @@ export const uploadLocalImageToStorage = async (localUri: string, storagePath: s
       e?.code ? `Image upload failed (${e.code}). Please try again.` : 'Image upload failed. Please try again.'
     );
   }
+};
+
+// ───────────────────────────────────────────────────────────
+// NEWS FEED — poster-style announcements on the home screen
+// ───────────────────────────────────────────────────────────
+// newsFeed/{postId} = { id, imageUrl, caption, createdBy, createdAt, status }
+// status: 'published' (visible to everyone) | 'rejected' (hidden by an admin).
+// Everyone publishes straight away, with no approval step. Admins
+// (admins/{uid} === true, set in the Firebase console, never from the app)
+// can reject any post afterwards; the owner can then no longer re-publish it.
+// 'pending' is kept in the type only for old posts. The database rules
+// enforce all of this, so the client checks here are only for the UI.
+
+export type NewsPostStatus = 'published' | 'pending' | 'rejected';
+export interface NewsPost {
+  id: string;
+  imageUrl: string;
+  caption?: string;
+  createdBy: string;
+  createdAt: number;
+  status: NewsPostStatus;
+}
+
+export const isCurrentUserAdmin = async (): Promise<boolean> => {
+  const user = getCurrentUser();
+  if (!user) return false;
+  try {
+    const snap = await database().ref(`admins/${user.uid}`).once('value');
+    return snap.val() === true;
+  } catch {
+    return false;
+  }
+};
+
+/** Live list of the newest posts (newest first). The caller filters by status. */
+export const subscribeToNewsFeed = (callback: (posts: NewsPost[]) => void, limit = 40) => {
+  const ref = database().ref('newsFeed').orderByChild('createdAt').limitToLast(limit);
+  const listener = (snap: any) => {
+    const posts: NewsPost[] = [];
+    snap.forEach((child: any) => { const v = child.val(); if (v?.imageUrl) posts.push(v); return undefined; });
+    callback(posts.sort((a, b) => b.createdAt - a.createdAt));
+  };
+  ref.on('value', listener, () => callback([]));
+  return () => ref.off('value', listener);
+};
+
+export const createNewsPost = async (imageUri: string, caption: string): Promise<string> => {
+  const user = getCurrentUser();
+  if (!user) throw new Error('Not authenticated');
+  const postRef = database().ref('newsFeed').push();
+  const id = postRef.key as string;
+  const imageUrl = await uploadLocalImageToStorage(imageUri, `news_posters/${id}-${Date.now()}.jpg`);
+  await postRef.set({
+    id, imageUrl, caption: caption.trim(), createdBy: user.uid, createdAt: Date.now(),
+    status: 'published',
+  });
+  return id;
+};
+
+export const updateNewsPost = async (post: NewsPost, changes: { caption?: string; imageUri?: string }) => {
+  const patch: Record<string, any> = {};
+  if (changes.caption !== undefined) patch.caption = changes.caption.trim();
+  if (changes.imageUri) patch.imageUrl = await uploadLocalImageToStorage(changes.imageUri, `news_posters/${post.id}-${Date.now()}.jpg`);
+  await database().ref(`newsFeed/${post.id}`).update(patch);
+};
+
+export const deleteNewsPost = async (postId: string) => {
+  await database().ref(`newsFeed/${postId}`).remove();
+};
+
+/** Admin only (enforced by the database rules): approve or reject a post. */
+export const setNewsPostStatus = async (postId: string, status: NewsPostStatus) => {
+  await database().ref(`newsFeed/${postId}`).update({ status });
+};
+
+
+// ───────────────────────────────────────────────────────────
+// LIVE STREAM SCORE TICKER — permanent overlay link for a match
+// ───────────────────────────────────────────────────────────
+// overlays/{token}        = { token, matchId, ownerUid, active, config, createdAt, updatedAt }
+// overlaysByMatch/{match} = { token, ownerUid }   (so a match always gets the SAME link)
+// The overlay page (web/) reads these plus the match itself — it never writes.
+// Database rules let only the match's scorer create or change them.
+
+// Where web/dist is hosted (see the "hosting" block in firebase.json).
+export const OVERLAY_BASE_URL = 'https://crik-runs.web.app';
+
+export interface OverlayRecord {
+  token: string;
+  matchId: string;
+  ownerUid: string;
+  active: boolean;
+  config: any;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// Hard to guess: 24 random characters from a 54-letter alphabet. Uses the
+// device's secure random source when it exists; React Native does not always
+// provide one, and then this falls back to Math.random(), which is weaker. The
+// link only exposes live score data, but treat it as "unlisted", not "secret".
+const makeOverlayToken = (): string => {
+  const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(24);
+  const c: any = (globalThis as any).crypto;
+  if (c?.getRandomValues) c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
+  return out;
+};
+
+export const buildOverlayUrl = (token: string) => `${OVERLAY_BASE_URL}/?t=${encodeURIComponent(token)}`;
+
+/** Compact, URL-safe copy of the settings for the live preview (no saving needed). */
+export const buildOverlayPreviewUrl = (matchId: string, config: any) => {
+  const CryptoJS = require('crypto-js');
+  const b64 = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(config)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${OVERLAY_BASE_URL}/?m=${encodeURIComponent(matchId)}&preview=1&cfg=${b64}`;
+};
+
+export const getOverlayForMatch = async (matchId: string): Promise<OverlayRecord | null> => {
+  const idx = (await database().ref(`overlaysByMatch/${matchId}`).once('value')).val();
+  if (!idx?.token) return null;
+  const rec = (await database().ref(`overlays/${idx.token}`).once('value')).val();
+  return rec ?? null;
+};
+
+/** Creates the match's link the first time; afterwards only updates its look (same URL). */
+export const saveOverlay = async (matchId: string, config: any, existing?: OverlayRecord | null): Promise<OverlayRecord> => {
+  const user = getCurrentUser();
+  if (!user) throw new Error('Not authenticated');
+  const now = Date.now();
+  const token = existing?.token ?? makeOverlayToken();
+  const rec: OverlayRecord = {
+    token, matchId, ownerUid: existing?.ownerUid ?? user.uid, active: existing?.active ?? true,
+    config, createdAt: existing?.createdAt ?? now, updatedAt: now,
+  };
+  const updates: Record<string, any> = { [`overlays/${token}`]: rec };
+  if (!existing) updates[`overlaysByMatch/${matchId}`] = { token, ownerUid: user.uid };
+  await database().ref().update(updates);
+  return rec;
+};
+
+export const setOverlayActive = async (token: string, active: boolean) => {
+  await database().ref(`overlays/${token}`).update({ active, updatedAt: Date.now() });
 };

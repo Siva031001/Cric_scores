@@ -6,7 +6,7 @@
   position: fixed;
   inset: 0;
   pointer-events: none; /* never intercept a click — this is a broadcast graphic, not a UI */
-  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--ov-font, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
   color: var(--ov-text);
   -webkit-font-smoothing: antialiased;
 }
@@ -139,3 +139,15 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
+
+/* Size slider from the app's Ticker Studio (1 = normal). */
+.ov > * { zoom: var(--ov-scale, 1); }
+
+/* Place the compact bar at the top instead of the bottom. */
+.ov--top.ov--bar .ov__scoreBar { top: 16px; bottom: auto; }
+
+/* Last six balls of the over (classic template). */
+.ov__recent { position: absolute; bottom: 168px; left: 16px; display: flex; gap: 5px; }
+.ov--full .ov__partnership { bottom: 200px; }
+.ov__ball { min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border-radius: 11px; background: var(--ov-secondary); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+.ov__ball.four { background: #2563eb; } .ov__ball.six { background: #16a34a; } .ov__ball.wkt { background: #dc2626; } .ov__ball.ext { background: #d97706; }

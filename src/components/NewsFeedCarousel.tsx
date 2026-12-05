@@ -1,0 +1,74 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Dimensions, Modal } from 'react-native';
+import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../constants/theme';
+import { NewsPost, subscribeToNewsFeed } from '../utils/firebase';
+
+const CARD_WIDTH = Math.round(Dimensions.get('window').width * 0.8);
+const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.1);
+
+// Home-screen News Feed. Posters are drawn with resizeMode "contain" inside a
+// dark card, so a poster of ANY shape is shown whole — never stretched and
+// never cropped. Tapping a poster opens it full screen.
+export default function NewsFeedCarousel({ onAdd, onManage }: { onAdd: () => void; onManage: () => void }) {
+  const [posts, setPosts] = useState<NewsPost[]>([]);
+  const [open, setOpen] = useState<NewsPost | null>(null);
+
+  useEffect(() => subscribeToNewsFeed((all) => setPosts(all.filter((p) => p.status === 'published'))), []);
+
+  return (
+    <View style={s.wrap}>
+      <View style={s.headRow}>
+        <Text style={s.title}>News Feed</Text>
+        <View style={s.headBtns}>
+          <TouchableOpacity onPress={onManage}><Text style={s.link}>Manage</Text></TouchableOpacity>
+          <TouchableOpacity style={s.addBtn} onPress={onAdd}><Text style={s.addTxt}>+ Poster</Text></TouchableOpacity>
+        </View>
+      </View>
+
+      {posts.length === 0 ? (
+        <TouchableOpacity style={s.empty} onPress={onAdd} activeOpacity={0.8}>
+          <Text style={s.emptyTitle}>No news yet</Text>
+          <Text style={s.emptySub}>Tap to share the first poster or announcement</Text>
+        </TouchableOpacity>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.scroll} snapToInterval={CARD_WIDTH + 12} decelerationRate="fast">
+          {posts.map((p) => (
+            <TouchableOpacity key={p.id} style={s.card} activeOpacity={0.9} onPress={() => setOpen(p)}>
+              <Image source={{ uri: p.imageUrl }} style={s.img} resizeMode="contain" />
+              {p.caption ? <Text style={s.caption} numberOfLines={2}>{p.caption}</Text> : null}
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
+      <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
+        <TouchableOpacity style={s.viewer} activeOpacity={1} onPress={() => setOpen(null)}>
+          {open ? <Image source={{ uri: open.imageUrl }} style={s.viewerImg} resizeMode="contain" /> : null}
+          {open?.caption ? <Text style={s.viewerCaption}>{open.caption}</Text> : null}
+          <Text style={s.viewerHint}>Tap anywhere to close</Text>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { marginBottom: SPACING.lg },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.sm },
+  title: { ...TYPE.h2, color: COLORS.text },
+  headBtns: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  link: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
+  addBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.round },
+  addTxt: { ...TYPE.button, fontSize: 12, color: COLORS.onPrimary },
+  scroll: { gap: 12, paddingRight: SPACING.lg },
+  card: { width: CARD_WIDTH, backgroundColor: COLORS.card, borderRadius: RADIUS.lg, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.borderSoft, ...SHADOW.md },
+  img: { width: '100%', height: CARD_HEIGHT, backgroundColor: '#000' },
+  caption: { ...TYPE.body, fontSize: 13, color: COLORS.text, padding: SPACING.sm },
+  empty: { backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.xl, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderStyle: 'dashed' },
+  emptyTitle: { ...TYPE.title, color: COLORS.text },
+  emptySub: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
+  viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center', padding: SPACING.md },
+  viewerImg: { width: '100%', height: '80%' },
+  viewerCaption: { ...TYPE.body, color: '#fff', textAlign: 'center', marginTop: SPACING.sm },
+  viewerHint: { ...TYPE.caption, color: COLORS.textMuted, marginTop: SPACING.sm },
+});

@@ -12,13 +12,18 @@ const DISMISSAL_LABELS = {
   RETIRED_OUT: 'Retired Out',
 };
 
-export default function EventGraphic({ event }) {
+import { makeT } from './i18n';
+
+const milestoneText = (payload, t) =>
+  /^50|half/i.test(payload?.text ?? '') ? t('fifty') : /^100|century|💯/i.test(payload?.text ?? '') ? t('hundred') : payload?.text;
+
+export default function EventGraphic({ event, t = makeT('en') }) {
   const { type, payload, key } = event;
 
   if (type === 'FOUR' || type === 'SIX') {
     return (
       <div key={key} className={`ov__event ov__event--${type.toLowerCase()}`}>
-        <div className="ov__eventTitle">{type}!</div>
+        <div className="ov__eventTitle">{type === 'SIX' ? t('six') : t('four')}!</div>
         <div className="ov__eventName">{payload.name}</div>
       </div>
     );
@@ -27,12 +32,12 @@ export default function EventGraphic({ event }) {
   if (type === 'WICKET') {
     return (
       <div key={key} className="ov__event ov__event--wicket">
-        <div className="ov__eventTitle">WICKET!</div>
-        <div className="ov__eventName">{payload.name} — OUT</div>
+        <div className="ov__eventTitle">{t('wicket')}!</div>
+        <div className="ov__eventName">{payload.name} — {t('out')}</div>
         {payload.dismissalType && (
-          <div className="ov__eventSub">{DISMISSAL_LABELS[payload.dismissalType] ?? payload.dismissalType}</div>
+          <div className="ov__eventSub">{DISMISSAL_LABELS[payload.dismissalType] ? t(payload.dismissalType) : payload.dismissalType}</div>
         )}
-        {payload.fielderName && <div className="ov__eventSub">by {payload.fielderName}</div>}
+        {payload.fielderName && <div className="ov__eventSub">{t('by')} {payload.fielderName}</div>}
       </div>
     );
   }
@@ -40,7 +45,7 @@ export default function EventGraphic({ event }) {
   if (type === 'OVER_COMPLETE') {
     return (
       <div key={key} className="ov__event ov__event--over">
-        <div className="ov__eventTitle">OVER {payload.overs}</div>
+        <div className="ov__eventTitle">{t('over')} {payload.overs}</div>
       </div>
     );
   }
@@ -48,7 +53,7 @@ export default function EventGraphic({ event }) {
   if (type === 'MILESTONE') {
     return (
       <div key={key} className="ov__event ov__event--milestone">
-        <div className="ov__eventTitle">{payload.text}</div>
+        <div className="ov__eventTitle">{milestoneText(payload, t)}</div>
         {payload.playerName && <div className="ov__eventName">{payload.playerName}</div>}
       </div>
     );
@@ -57,10 +62,10 @@ export default function EventGraphic({ event }) {
   if (type === 'RESULT') {
     return (
       <div key={key} className="ov__event ov__event--result ov__event--persistent">
-        <div className="ov__eventTitle">MATCH RESULT</div>
+        <div className="ov__eventTitle">{t('result')}</div>
         <div className="ov__eventName">{payload.result?.text}</div>
         {payload.mom?.name && (
-          <div className="ov__eventSub">Player of the Match: {payload.mom.name}</div>
+          <div className="ov__eventSub">{t('mom')}: {payload.mom.name}</div>
         )}
       </div>
     );

@@ -5,6 +5,8 @@ import { createTournament, uploadLocalImageToStorage, validateTournamentDates } 
 import { BallType } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
+import ImageAdjustModal from '../../components/ImageAdjustModal';
+import TournamentBanner, { BannerAdjust } from '../../components/TournamentBanner';
 
 const getTodayString = () => { const d = new Date(); return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(); };
 const BALL_TYPES: BallType[] = ['Leather Ball', 'Tennis Ball', 'Turf'];
@@ -17,6 +19,8 @@ export default function CreateTournamentScreen({ navigation }: any) {
   const [startDate, setStartDate] = useState(getTodayString());
   const [endDate, setEndDate] = useState('');
   const [banner, setBanner] = useState<string | null>(null);
+  const [bannerAdjust, setBannerAdjust] = useState<BannerAdjust | null>(null);
+  const [showAdjust, setShowAdjust] = useState(false);
   const [ballType, setBallType] = useState<BallType>('Tennis Ball');
   const [format, setFormat] = useState('20 Overs');
   const [customFormat, setCustomFormat] = useState('');
@@ -26,8 +30,8 @@ export default function CreateTournamentScreen({ navigation }: any) {
   // Mirrors pickLogo in CreateTeamScreen — same library, same quality setting.
   const pickBanner = () => {
     Alert.alert('Tournament Photo', 'Choose photo source', [
-      { text: 'Camera', onPress: () => launchCamera({ mediaType: 'photo', quality: 0.5 }, res => { if (res.assets?.[0]?.uri) setBanner(res.assets[0].uri); }) },
-      { text: 'Gallery', onPress: () => launchImageLibrary({ mediaType: 'photo', quality: 0.5 }, res => { if (res.assets?.[0]?.uri) setBanner(res.assets[0].uri); }) },
+      { text: 'Camera', onPress: () => launchCamera({ mediaType: 'photo', quality: 0.8, maxWidth: 1600, maxHeight: 1600 }, res => { if (res.assets?.[0]?.uri) { setBanner(res.assets[0].uri); setBannerAdjust(null); setShowAdjust(true); } }) },
+      { text: 'Gallery', onPress: () => launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 1600, maxHeight: 1600 }, res => { if (res.assets?.[0]?.uri) { setBanner(res.assets[0].uri); setBannerAdjust(null); setShowAdjust(true); } }) },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
@@ -58,6 +62,7 @@ export default function CreateTournamentScreen({ navigation }: any) {
         // Explicit null, never undefined — createTournament uses .set() and an
         // undefined value in that payload is not safe with RN Firebase.
         bannerUrl: bannerUrl ?? null,
+        bannerAdjust: bannerUrl ? (bannerAdjust ?? null) : null,
         ballType,
         format: finalFormat,
         tournamentFormat,
@@ -82,7 +87,7 @@ export default function CreateTournamentScreen({ navigation }: any) {
         <View style={styles.form}>
           <TouchableOpacity style={styles.bannerBox} onPress={pickBanner}>
             {banner ? (
-              <Image source={{ uri: banner }} style={styles.bannerImg} resizeMode="cover" />
+              <TournamentBanner uri={banner} adjust={bannerAdjust} style={styles.bannerImg} />
             ) : (
               <View style={styles.bannerPlaceholder}>
                 {/* Two overlapping tinted blobs — same plain-View "gradient"
@@ -98,6 +103,19 @@ export default function CreateTournamentScreen({ navigation }: any) {
               </View>
             )}
           </TouchableOpacity>
+          {banner ? (
+            <TouchableOpacity style={styles.adjustBtn} onPress={() => setShowAdjust(true)}>
+              <Text style={styles.adjustBtnText}>Adjust photo (move / zoom / fit)</Text>
+            </TouchableOpacity>
+          ) : null}
+          <ImageAdjustModal
+            visible={showAdjust}
+            uri={banner}
+            bannerHeight={140}
+            initial={bannerAdjust}
+            onCancel={() => setShowAdjust(false)}
+            onSave={(a) => { setBannerAdjust(a); setShowAdjust(false); }}
+          />
 
           <Text style={styles.label}>Tournament Name *</Text>
           <TextInput style={styles.input} placeholder="Tournament name" placeholderTextColor={COLORS.textMuted} value={name} onChangeText={setName} />
@@ -201,6 +219,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
   },
   bannerImg: { width: '100%', height: '100%' },
+  adjustBtn: { alignSelf: 'center', marginTop: -SPACING.sm, marginBottom: SPACING.lg, paddingHorizontal: 16, paddingVertical: 9, borderRadius: RADIUS.round, borderWidth: 1, borderColor: COLORS.primary },
+  adjustBtnText: { ...TYPE.body, fontSize: 13, fontWeight: '700', color: COLORS.primary },
   bannerPlaceholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: SPACING.sm, position: 'relative', overflow: 'hidden' },
   bannerBlob: { position: 'absolute', width: 130, height: 130, borderRadius: 65, opacity: 0.16 },
   bannerIconWrap: {

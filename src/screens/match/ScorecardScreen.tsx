@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Share, Alert, Modal } from "react-native";
-import { subscribeToMatch, updateMatch, calculateManOfMatch, calculateManOfMatchCandidates, saveManOfMatch, generateMatchSummary, canManageMatch, generateScorecardPdf, getPlayerPublicProfiles } from "../../utils/firebase";
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Alert, Modal } from "react-native";
+import { subscribeToMatch, updateMatch, calculateManOfMatch, calculateManOfMatchCandidates, saveManOfMatch, generateMatchSummary, canManageMatch, getPlayerPublicProfiles } from "../../utils/firebase";
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import { getOversString, getRunRate, statKey } from "../../utils/cricketLogic";
+import { createScorecardPdf } from "../../utils/scorecardPdf";
 import { COLORS, RADIUS, SPACING, SHADOW, TYPE } from "../../constants/theme";
 import Header from "../../components/Header";
 import AdInterstitial from "../../components/AdInterstitial";
@@ -102,88 +103,24 @@ const goBackSafe = () => {
   }
 };
 
-  const buildFullScorecardText = () => {
-    const lines: string[] = [];
-    lines.push("🏏 " + match.team1 + " vs " + match.team2);
-    if (match.venue) lines.push("📍 " + match.venue);
-    lines.push("");
-
-    const buildInningsText = (
-      teamName: string, battingPlayers: any[], battingStats: any,
-      bowlingPlayers: any[], bowlingStats: any, extras: any,
-      runs: number, wickets: number, overs: number, balls: number
-    ) => {
-      const innLines: string[] = [];
-      innLines.push("═══ " + teamName + " — " + runs + "/" + wickets + " (" + getOversString(overs, balls) + " ov) ═══");
-      innLines.push("");
-      innLines.push("BATTING");
-      (battingPlayers ?? []).forEach((p: any) => {
-        // fix: use statKey for lookup
-        const bs = battingStats?.[statKey(p.id)];
-        if (!bs || bs.balls === 0) { innLines.push(nameFor(p) + " — Yet to Bat"); return; }
-        const sr = bs.balls > 0 ? ((bs.runs / bs.balls) * 100).toFixed(0) : "0";
-        innLines.push(
-          nameFor(p) + (p.isCaptain ? " (C)" : "") + (p.isWicketKeeper ? " (WK)" : "") +
-          " — " + bs.runs + "(" + bs.balls + ")" +
-          " 4s:" + (bs.fours ?? 0) + " 6s:" + (bs.sixes ?? 0) + " SR:" + sr +
-          " — " + (bs.isOut ? (bs.dismissalType ?? "out") + (bs.fielderName && bs.fielderName !== "Skip" ? " (" + bs.fielderName + ")" : "") : "not out")
-        );
-      });
-      if (extras) {
-        const totalExtras = (extras.wides ?? 0) + (extras.noBalls ?? 0) + (extras.byes ?? 0) + (extras.legByes ?? 0) + (extras.penalty ?? 0);
-        innLines.push("Extras: " + totalExtras + " (W:" + (extras.wides ?? 0) + " NB:" + (extras.noBalls ?? 0) + " B:" + (extras.byes ?? 0) + " LB:" + (extras.legByes ?? 0) + " PTY:" + (extras.penalty ?? 0) + ")");
-      }
-      innLines.push("");
-      innLines.push("BOWLING");
-      const bowlerEntries = Object.values(bowlingStats ?? {}) as any[];
-      bowlerEntries.filter((bw: any) => bw && ((bw.overs ?? 0) > 0 || (bw.balls ?? 0) > 0 || (bw.wides ?? 0) > 0 || (bw.noBalls ?? 0) > 0)).forEach((bw: any) => {
-        const name = (bowlingPlayers ?? []).find((p: any) => p.id === bw.playerId)?.name ?? ("Player " + ((bw.playerId ?? 0) + 1));
-        const total = (bw.overs ?? 0) + (bw.balls ?? 0) / 6;
-        const eco = total > 0 ? (bw.runs / total).toFixed(1) : "0.0";
-        innLines.push(name + " — " + bw.overs + "." + bw.balls + " ov, " + bw.runs + " runs, " + (bw.wickets ?? 0) + " wkts, Eco " + eco + " (WD:" + (bw.wides ?? 0) + " NB:" + (bw.noBalls ?? 0) + ")");
-      });
-      return innLines.join("\n");
-    };
-
-    lines.push(buildInningsText(
-      match.team1, match.team1Players, match.innings1?.batsmanStats,
-      match.team2Players, match.innings1?.bowlerStats, match.innings1?.extras,
-      match.innings1?.runs ?? 0, match.innings1?.wickets ?? 0,
-      match.innings1?.overs ?? 0, match.innings1?.balls ?? 0
-    ));
-
-    if (match.innings2) {
-      lines.push("");
-      lines.push(buildInningsText(
-        match.team2, match.team2Players, match.innings2?.batsmanStats,
-        match.team1Players, match.innings2?.bowlerStats, match.innings2?.extras,
-        match.innings2?.runs ?? 0, match.innings2?.wickets ?? 0,
-        match.innings2?.overs ?? 0, match.innings2?.balls ?? 0
-      ));
-    }
-
-    lines.push("");
-    if (match.winner) lines.push("🏆 Result: " + match.winner);
-    if (match.summaryText) lines.push("\n📝 Match Summary:\n" + match.summaryText);
-    lines.push("Match ID: " + matchId);
-    return lines.join("\n");
-  };
-
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const handleShare = async () => {
     if (!match) return;
     setGeneratingPdf(true);
     try {
-      const url = await generateScorecardPdf(matchId, match);
-      await Share.share({
-        message: `Scorecard: ${match.team1} vs ${match.team2}\n${url}`,
-        url, // iOS attaches the PDF itself when the target supports it; Android falls back to the link in `message`.
+      const path = await createScorecardPdf(matchId, match, { nameFor, formatDismissal });
+      const ShareSheet = require('react-native-share').default;
+      await ShareSheet.open({
+        url: path.startsWith('file://') ? path : 'file://' + path,
+        type: 'application/pdf',
+        title: `Scorecard: ${match.team1} vs ${match.team2}`,
+        failOnCancel: false,
       });
     } catch (e: any) {
-      console.error('PDF share failed, falling back to text:', e);
-      Alert.alert('Could not generate PDF', 'Sharing the scorecard as text instead.');
-      await Share.share({ message: buildFullScorecardText() });
+      console.error('Scorecard PDF failed:', e);
+      // No text fallback — the user asked for a PDF, so tell them it failed.
+      Alert.alert('Could not generate PDF', e?.message ?? 'Something went wrong while creating the PDF. Please try again.');
     } finally {
       setGeneratingPdf(false);
     }

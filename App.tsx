@@ -28,6 +28,9 @@ import PublicMatchScreen from "./src/screens/match/PublicMatchScreen";
 import ProfileScreen from "./src/screens/settings/ProfileScreen";
 import ProfileEditScreen from "./src/screens/settings/ProfileEditScreen";
 import SettingsScreen from "./src/screens/settings/SettingsScreen";
+import NewsFeedManageScreen from "./src/screens/newsfeed/NewsFeedManageScreen";
+import TickerStudioScreen from "./src/screens/ticker/TickerStudioScreen";
+import MatchHighlightsScreen from "./src/screens/ticker/MatchHighlightsScreen";
 import MyTournamentScreen from "./src/screens/tournament/MyTournamentScreen";
 import TournamentDetailScreen from "./src/screens/tournament/TournamentDetailScreen";
 import CreateTournamentScreen from "./src/screens/tournament/CreateTournamentScreen";
@@ -225,6 +228,9 @@ export default function App() {
         <Stack.Screen name="Profile"          component={ProfileScreen} />
         <Stack.Screen name="ProfileEdit"      component={ProfileEditScreen} />
         <Stack.Screen name="Settings"         component={SettingsScreen} />
+        <Stack.Screen name="NewsFeedManage"   component={NewsFeedManageScreen} />
+        <Stack.Screen name="TickerStudio"     component={TickerStudioScreen} />
+        <Stack.Screen name="MatchHighlights"  component={MatchHighlightsScreen} />
 
         {/* -- Tournament -- */}
         <Stack.Screen name="MyTournament"     component={MyTournamentScreen} />

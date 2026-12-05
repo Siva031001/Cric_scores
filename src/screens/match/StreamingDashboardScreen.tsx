@@ -281,6 +281,12 @@ export default function StreamingDashboardScreen({ route, navigation }: any) {
             <TouchableOpacity style={[s.controlBtn, s.controlBtnOutline]} onPress={() => setShowShareSheet(true)}>
               <Text style={s.controlBtnOutlineTxt}>Share Live Link</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={[s.controlBtn, s.controlBtnOutline]} onPress={() => navigation.navigate('TickerStudio', { matchId })}>
+              <Text style={s.controlBtnOutlineTxt}>Score Ticker Overlay (OBS / vMix)</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.controlBtn, s.controlBtnOutline]} onPress={() => navigation.navigate('MatchHighlights', { matchId })}>
+              <Text style={s.controlBtnOutlineTxt}>Match Highlights</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={[s.controlBtn, s.controlBtnOutline]} onPress={handleCopyLink}>
               <Text style={s.controlBtnOutlineTxt}>Copy Match Link</Text>
             </TouchableOpacity>

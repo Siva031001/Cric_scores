@@ -63,6 +63,8 @@ export default function SettingsScreen({ navigation }: any) {
   const items = [
     { icon: '👤', label: 'Edit Profile', sublabel: 'Name, photo, playing role', onPress: () => navigation.navigate('ProfileEdit') },
     { icon: '👥', label: 'My Teams', sublabel: 'Manage your teams', onPress: () => navigation.navigate('MyTeams') },
+    { icon: '📰', label: 'News Feed Posters', sublabel: 'Add, update & manage your posters', onPress: () => navigation.navigate('NewsFeedManage') },
+    { icon: '📺', label: 'Live Score Ticker', sublabel: 'Score overlay for OBS, vMix & more', onPress: () => navigation.navigate('TickerStudio') },
     { icon: '📊', label: 'My Matches', sublabel: 'Match history & stats', onPress: () => navigation.navigate('MyMatches') },
     { icon: '🔔', label: 'Notifications', sublabel: 'Coming soon', onPress: () => Alert.alert('Coming Soon', 'Notifications will be available soon!') },
     { icon: '🚪', label: 'Logout', sublabel: 'Sign out of your account', onPress: handleLogout, warning: true },

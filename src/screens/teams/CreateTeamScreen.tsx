@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image, FlatList, KeyboardAvoidingView, Platform, Modal  } from 'react-native';
 import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
-import { saveTeam, updateTeam, getMyTeams, formatPlayerName, formatTeamName, ensureMyPlayerLinked, createPlayerMaster, getMyLinkedPlayerId, findAccountByPhone, createGuestPlayerByPhone, getPlayerMasterByAccountPhone, uploadLocalImageToStorage } from '../../utils/firebase';
+import { saveTeam, updateTeam, getMyTeams, formatPlayerName, formatTeamName, ensureMyPlayerLinked, createPlayerMaster, getMyLinkedPlayerId, findAccountByPhone, createGuestPlayerByPhone, getPlayerMasterByAccountPhone, uploadLocalImageToStorage, syncTeamToTournaments } from '../../utils/firebase';
 import { Player } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
@@ -41,7 +41,7 @@ function PlayerRow({ player, index, captainId, wicketKeeperId, onCaptain, onWK, 
         </View>
         <TextInput
           style={[styles.playerInput, { flex: 1.2 }]}
-          placeholder={`Phone number ${index < 11 ? '*' : ''}`}
+          placeholder={'Phone number'}
           placeholderTextColor={COLORS.textMuted}
           value={localPhone}
           onChangeText={setLocalPhone}
@@ -146,8 +146,8 @@ export default function CreateTeamScreen({ route, navigation }: any) {
 
   const pickLogo = () => {
     Alert.alert('Team Logo', 'Choose photo source', [
-      { text: 'Camera', onPress: () => launchCamera({ mediaType: 'photo', quality: 0.5 }, res => { if (res.assets?.[0]?.uri) setLogo(res.assets[0].uri); }) },
-      { text: 'Gallery', onPress: () => launchImageLibrary({ mediaType: 'photo', quality: 0.5 }, res => { if (res.assets?.[0]?.uri) setLogo(res.assets[0].uri); }) },
+      { text: 'Camera', onPress: () => launchCamera({ mediaType: 'photo', quality: 0.7, maxWidth: 512, maxHeight: 512 }, res => { if (res.assets?.[0]?.uri) setLogo(res.assets[0].uri); }) },
+      { text: 'Gallery', onPress: () => launchImageLibrary({ mediaType: 'photo', quality: 0.7, maxWidth: 512, maxHeight: 512 }, res => { if (res.assets?.[0]?.uri) setLogo(res.assets[0].uri); }) },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
@@ -249,7 +249,7 @@ const confirmNamePrompt = useCallback(() => {
     if (captainId === null) { Alert.alert('Error', 'Please select a Captain (tap C button)'); return; }
     if (wicketKeeperId === null) { Alert.alert('Error', 'Please select a Wicket Keeper (tap WK button)'); return; }
     const filled = players.filter((p: any) => p.phoneNumber?.trim() && p.name?.trim());
-      if (filled.length < 11) { Alert.alert('Error', `Enter phone number + name for at least 11 players (${filled.length} entered)`); return; }
+    if (filled.length < 2) { Alert.alert('Error', `Enter phone number + name for at least 2 players (${filled.length} entered)`); return; }
     const seenNames = new Set<string>();
     const dupeName = filled.find((p: any) => {
       const key = p.name.trim().toLowerCase();
@@ -269,7 +269,7 @@ const confirmNamePrompt = useCallback(() => {
           ? uploadLocalImageToStorage(
               logo,
               existingTeam?.id
-                ? `team_logos/${existingTeam.id}.jpg`
+                ? `team_logos/${existingTeam.id}-${Date.now()}.jpg`
                 : `team_logos/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
             )
           : Promise.resolve(logo);
@@ -320,6 +320,10 @@ const confirmNamePrompt = useCallback(() => {
       }
       if (existingTeam?.id) {
         await updateTeam(existingTeam.id, { name: formattedTeamName, logo: uploadedLogo ?? undefined, players: finalPlayers });
+        // Tournament screens read their own copy of name/logo — refresh it so
+        // the new logo shows under Tournament → Teams without reopening.
+        try { await syncTeamToTournaments(existingTeam.id, { logo: uploadedLogo ?? undefined, teamName: formattedTeamName }); }
+        catch (e) { console.warn('Could not sync team to tournaments', e); }
         Alert.alert('Updated!', `"${formattedTeamName}" updated.`, [{ text: 'OK', onPress: () => navigation.goBack() }]);
       } else {
         const teamId = await saveTeam({
@@ -410,7 +414,7 @@ Alert.alert(
       <View style={styles.playersHeader}>
         <View style={styles.playersHeaderRow}>
           <View pointerEvents="none" style={styles.playersBar} />
-          <Text style={styles.playersTitle}>Players ({filledCount}/15) — Min 11 required</Text>
+          <Text style={styles.playersTitle}>Players ({filledCount}/15)</Text>
         </View>
         <Text style={styles.playersHint}>C = Captain   WK = Keeper   +/- = Details</Text>
       </View>

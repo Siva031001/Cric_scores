@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert, Image } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert, Image, KeyboardAvoidingView, Platform } from "react-native";
 import { subscribeToTournament, updateTournament, getMyTeams, getMatchById, createPool, deletePool, renamePool, assignTeamToPool, removeTeamFromPool, addPoolMatch, arePoolsComplete, autoGenerateKnockoutBracket, editKnockoutFixtureTeams, startKnockoutMatch, createCaptainInvite, approveCaptainSubmission, deleteTournament, setManualKnockoutFixture, setTeamLockMode, setTeamsLocked, getTeamRegistrationStatus, getTeamProgressLabel, assignScorerToMatch, canScoreThisMatch, isAssignedScorer, getCurrentUser, getPoolQualifiers, validateTournamentDates, getTournamentDisplayStatus } from "../../utils/firebase";
 import { Tournament, TournamentTeam, Team } from "../../types/cricket";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Header from "../../components/Header";
 import AppIcon from "../../components/AppIcon";
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
+import TournamentBanner from "../../components/TournamentBanner";
 import AdInterstitial from "../../components/AdInterstitial";
 
 const getTodayString = () => { const d = new Date(); return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(); };
@@ -19,7 +20,7 @@ const TEAM_ACCENTS = [COLORS.primary, COLORS.blue, COLORS.orange, COLORS.teal, C
 export default function TournamentDetailScreen({ route, navigation }: any) {
   const { tournamentId, viewOnly } = route.params;
   const [tournament, setTournament] = useState<Tournament | null>(null);
-  const [tab, setTab] = useState("matches");
+  const [tab, setTab] = useState("teams");
   const [myTeams, setMyTeams] = useState<Team[]>([]);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [showNewTeam, setShowNewTeam] = useState(false);
@@ -41,6 +42,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const [editVenue, setEditVenue] = useState('');
   const [editStartDate, setEditStartDate] = useState('');
   const [editEndDate, setEditEndDate] = useState('');
+  const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null);
   const [showPoolModal, setShowPoolModal] = useState(false);
   const [newPoolName, setNewPoolName] = useState("");
   const [newPoolQualify, setNewPoolQualify] = useState<1|2|4>(2);
@@ -249,9 +251,14 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   // canScoreThisMatch, wherever a match is actually opened for scoring.
   const canManage = tournament.createdBy === getCurrentUser()?.uid;
 
+  // Pool tab shows one pool at a time; falls back to the first pool when the
+  // chosen one was deleted or nothing has been chosen yet.
+  const activePoolId: string | undefined =
+    (tournament.pools ?? []).find((p: any) => p.poolId === selectedPoolId)?.poolId ?? (tournament.pools ?? [])[0]?.poolId;
+
   const TABS = [
-    { key: "matches", label: "Matches" },
     { key: "teams", label: "Teams" },
+    { key: "matches", label: "Matches" },
     ...(tournament.tournamentFormat === "Pool + Knockout" ? [{ key: "pools", label: "Pools" }] : []),
     ...(tournament.tournamentFormat !== "League" ? [{ key: "bracket", label: "Bracket" }] : []),
     { key: "points", label: tournament.tournamentFormat === "Pool + Knockout" ? "Overall" : "Points" },
@@ -375,7 +382,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   </View>
 )}
       {tournament.bannerUrl ? (
-        <Image source={{ uri: tournament.bannerUrl }} style={styles.banner} resizeMode="cover" />
+        <TournamentBanner uri={tournament.bannerUrl} adjust={tournament.bannerAdjust} style={styles.banner} />
       ) : null}
       <View style={styles.infoBar}>
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -587,7 +594,18 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         <Text style={styles.emptyHint}>Create pools (e.g. "Pool A", "Virat Pool") then assign teams to each</Text>
       </View>
     ) : (
-      (tournament.pools ?? []).map((pool: any) => {
+      <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.poolChipRow}>
+        {(tournament.pools ?? []).map((p: any) => {
+          const active = p.poolId === activePoolId;
+          return (
+            <TouchableOpacity key={p.poolId} style={[styles.poolChip, active && styles.poolChipActive]} onPress={() => setSelectedPoolId(p.poolId)}>
+              <Text style={[styles.poolChipText, active && styles.poolChipTextActive]} numberOfLines={1}>{p.poolName}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      {(tournament.pools ?? []).filter((p: any) => p.poolId === activePoolId).map((pool: any) => {
         const unassignedTeams = (tournament.teams ?? []).filter((t: any) =>
           !(tournament.pools ?? []).some((p: any) => (p.teamIds ?? []).includes(t.teamId))
         );
@@ -614,7 +632,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
 
             <Text style={styles.matchMetaText}>Qualifies: Top {pool.qualifyCount} • {(pool.teamIds ?? []).length} teams</Text>
 
-            <View style={{ marginTop: 10, marginBottom: 10 }}>
+            <Text style={styles.poolSectionTitle}>Teams</Text>
+            <View style={{ marginBottom: 10 }}>
               {(pool.teamIds ?? []).length === 0 ? (
                 <Text style={{ color: COLORS.textMuted, fontSize: 12 }}>No teams assigned yet</Text>
               ) : (
@@ -656,36 +675,47 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             </TouchableOpacity>
             )}
 
-            {(pool.matches ?? []).length > 0 && (
-              <View style={{ marginTop: 10 }}>
-                {pool.matches.map((m: any) => (
-                  <View key={m.id} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 }}>
-                    <Text style={{ color: COLORS.text, fontSize: 13 }}>{m.team1} vs {m.team2}</Text>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                       {m.status === "scheduled" && canManage && (
-                      <TouchableOpacity onPress={() => { setAssignScorerPhone(m.assignedScorerPhone ?? ''); setAssignScorerMatchId(m.id); }}>
-                        <Text style={{ color: COLORS.blue, fontSize: 12, fontWeight: "bold" }}>
-                          {m.assignedScorerPhone ? `Scorer: ${m.assignedScorerPhone}` : 'Assign Scorer'}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                       {m.status === "scheduled" && canScoreThisMatch(tournament, m) && (
-                      <TouchableOpacity style={styles.startBtn} onPress={() => handleStartMatch(m)}>
-                        <Text style={styles.startBtnText}>Start</Text>
-                      </TouchableOpacity>
-                    )}
-                    {m.status === "live" && canScoreThisMatch(tournament, m) && (
-                      <TouchableOpacity style={[styles.startBtn, styles.continueBtn]} onPress={() => handleStartMatch(m)}>
-                        <Text style={styles.startBtnText}>Continue</Text>
-                      </TouchableOpacity>
-                    )}
-                    {m.status === "completed" && (
-                      <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: "bold" }}>{m.winner}</Text>
-                    )}
+            <Text style={styles.poolSectionTitle}>Matches</Text>
+            {(pool.matches ?? []).length === 0 ? (
+              <Text style={styles.poolEmptyText}>No matches scheduled yet</Text>
+            ) : (
+              pool.matches.map((m: any) => (
+                <View key={m.id} style={styles.poolMatchCard}>
+                  <View style={styles.poolMatchTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.poolMatchTeam} numberOfLines={1}>{m.team1}</Text>
+                      <Text style={styles.poolMatchVs}>vs</Text>
+                      <Text style={styles.poolMatchTeam} numberOfLines={1}>{m.team2}</Text>
+                    </View>
+                    <View style={[styles.poolStatus, m.status === "live" && styles.poolStatusLive, m.status === "completed" && styles.poolStatusDone]}>
+                      <Text style={styles.poolStatusText}>{m.status === "live" ? "LIVE" : m.status === "completed" ? "DONE" : "UPCOMING"}</Text>
                     </View>
                   </View>
-                ))}
-              </View>
+                  {m.status === "completed" && !!m.winner && <Text style={styles.poolMatchResult}>{m.winner}</Text>}
+                  {m.date ? <Text style={styles.matchMetaText}>{m.date}</Text> : null}
+                  {(m.status === "scheduled" || m.status === "live") && (
+                    <View style={styles.poolMatchActions}>
+                      {m.status === "scheduled" && canManage && (
+                        <TouchableOpacity style={styles.poolGhostBtn} onPress={() => { setAssignScorerPhone(m.assignedScorerPhone ?? ''); setAssignScorerMatchId(m.id); }}>
+                          <Text style={styles.poolGhostBtnText} numberOfLines={1}>
+                            {m.assignedScorerPhone ? `Scorer: ${m.assignedScorerPhone}` : 'Assign Scorer'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {m.status === "scheduled" && canScoreThisMatch(tournament, m) && (
+                        <TouchableOpacity style={styles.startBtn} onPress={() => handleStartMatch(m)}>
+                          <Text style={styles.startBtnText}>Start</Text>
+                        </TouchableOpacity>
+                      )}
+                      {m.status === "live" && canScoreThisMatch(tournament, m) && (
+                        <TouchableOpacity style={[styles.startBtn, styles.continueBtn]} onPress={() => handleStartMatch(m)}>
+                          <Text style={styles.startBtnText}>Continue</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
+                </View>
+              ))
             )}
 
             {/* Pool-wise points table */}
@@ -712,7 +742,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             </View>
           </View>
         );
-      })
+      })}
+      </>
     )}
   </View>
 )}
@@ -1414,28 +1445,31 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         </View>
       </Modal>
 
-      <Modal visible={!!assignScorerMatchId} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Assign Scorer</Text>
-            <Text style={styles.modalLabel}>Scorer's phone number (blank to unassign)</Text>
-            <TextInput style={styles.modalInput} value={assignScorerPhone} onChangeText={setAssignScorerPhone} keyboardType="phone-pad" placeholderTextColor={COLORS.textMuted} />
-            <View style={styles.modalBtns}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setAssignScorerMatchId(null)}>
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalAddBtn}
-                onPress={async () => {
-                  await assignScorerToMatch(tournamentId, assignScorerMatchId!, assignScorerPhone.trim() || null);
-                  setAssignScorerMatchId(null);
-                }}
-              >
-                <Text style={styles.modalAddText}>Save</Text>
-              </TouchableOpacity>
-            </View>
+      <Modal visible={!!assignScorerMatchId} transparent animationType="fade" onRequestClose={() => setAssignScorerMatchId(null)} supportedOrientations={['portrait', 'landscape']}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setAssignScorerMatchId(null)} />
+          <View style={[styles.modal, styles.scorerSheet]}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scorerSheetContent}>
+              <Text style={styles.modalTitle}>Assign Scorer</Text>
+              <Text style={styles.modalLabel}>Scorer's phone number (blank to unassign)</Text>
+              <TextInput style={styles.modalInput} value={assignScorerPhone} onChangeText={setAssignScorerPhone} keyboardType="phone-pad" placeholderTextColor={COLORS.textMuted} />
+              <View style={styles.modalBtns}>
+                <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setAssignScorerMatchId(null)}>
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalAddBtn}
+                  onPress={async () => {
+                    await assignScorerToMatch(tournamentId, assignScorerMatchId!, assignScorerPhone.trim() || null);
+                    setAssignScorerMatchId(null);
+                  }}
+                >
+                  <Text style={styles.modalAddText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1544,6 +1578,27 @@ const styles = StyleSheet.create({
   // clearly sits above the page.
   modalOverlay: { flex: 1, backgroundColor: COLORS.scrim, justifyContent: "flex-end" },
   modal: { backgroundColor: COLORS.surface3, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, padding: SPACING.lg, borderTopWidth: 1, borderColor: COLORS.border, ...SHADOW.lg },
+  scorerSheet: { maxHeight: "85%", width: "100%", alignSelf: "center", paddingBottom: 0 },
+  scorerSheetContent: { paddingBottom: SPACING.xl },
+  poolChipRow: { paddingVertical: 4, paddingRight: SPACING.md, gap: 8, marginBottom: SPACING.sm },
+  poolChip: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: RADIUS.round, backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border, maxWidth: 160 },
+  poolChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  poolChipText: { ...TYPE.body, fontSize: 13, fontWeight: "600", color: COLORS.textSecondary },
+  poolChipTextActive: { color: COLORS.onPrimary, fontWeight: "700" },
+  poolSectionTitle: { ...TYPE.label, fontSize: 11, color: COLORS.primary, marginTop: SPACING.md, marginBottom: SPACING.sm },
+  poolEmptyText: { color: COLORS.textMuted, fontSize: 12, marginBottom: SPACING.sm },
+  poolMatchCard: { backgroundColor: COLORS.card2, borderRadius: RADIUS.md, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: COLORS.border },
+  poolMatchTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+  poolMatchTeam: { color: COLORS.text, fontSize: 14, fontWeight: "700" },
+  poolMatchVs: { color: COLORS.textMuted, fontSize: 10, marginVertical: 2 },
+  poolStatus: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.round, backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+  poolStatusLive: { backgroundColor: COLORS.red, borderColor: COLORS.red },
+  poolStatusDone: { borderColor: COLORS.primary },
+  poolStatusText: { color: COLORS.text, fontSize: 10, fontWeight: "800" },
+  poolMatchResult: { color: COLORS.primary, fontSize: 12, fontWeight: "700", marginTop: 8 },
+  poolMatchActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 10 },
+  poolGhostBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.blue, maxWidth: "100%" },
+  poolGhostBtnText: { color: COLORS.blue, fontSize: 12, fontWeight: "700" },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: SPACING.md },
   modalTitle: { ...TYPE.h1, color: COLORS.text, marginBottom: SPACING.md, textAlign: "center" },
   infoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.borderSoft },

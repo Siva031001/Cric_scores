@@ -10,6 +10,9 @@ import {
   nameOf,
 } from './formulas';
 import { getTheme } from './theme';
+import { makeT } from './i18n';
+import { FONTS, DEFAULT_CONFIG } from './config';
+import { ballLabel, ballClass } from './view';
 import { useMatchEvents } from './useMatchEvents';
 import EventGraphic from './EventGraphic';
 import './Overlay.css';
@@ -28,8 +31,10 @@ export default function Overlay({
   sponsorLogo,
   tournamentName,
   connectionLost,
+  config = DEFAULT_CONFIG,
+  t = makeT('en'),
 }) {
-  const theme = getTheme(themeId);
+  const theme = { ...getTheme(themeId), ...(config.colors ?? {}) };
   const event = useMatchEvents(match);
   const show = (key) => !hidden.includes(key);
 
@@ -58,16 +63,18 @@ export default function Overlay({
     '--ov-secondary': theme.secondary,
     '--ov-text': theme.text,
     '--ov-accent': theme.accent,
+    '--ov-font': FONTS[config.font] ?? FONTS.sans,
+    '--ov-scale': config.scale ?? 1,
   };
 
   return (
-    <div className={`ov ov--${layout}`} style={vars}>
-      {connectionLost && <div className="ov__connLost">Reconnecting…</div>}
+    <div className={`ov ov--${layout} ov--${config.position ?? 'bottom'}`} style={vars}>
+      {connectionLost && <div className="ov__connLost">{t('reconnecting')}</div>}
 
       {layout === 'full' && show('logo') && (tournamentName || match.team1) && (
         <div className="ov__brand">
           {tournamentName && <span className="ov__brandTournament">{tournamentName}</span>}
-          <span className="ov__brandMatch">{match.team1} vs {match.team2}</span>
+          <span className="ov__brandMatch">{match.team1} {t('vs')} {match.team2}</span>
         </div>
       )}
 
@@ -79,13 +86,13 @@ export default function Overlay({
           <span className="ov__overs">({getOversString(inn.overs, inn.balls)})</span>
         </div>
         <div className="ov__meta">
-          <span>CRR {getRunRate(inn.runs, inn.overs, inn.balls)}</span>
+          <span>{t('crr')} {getRunRate(inn.runs, inn.overs, inn.balls)}</span>
           {target != null && (
             <>
-              <span className="ov__accent">TGT {target}</span>
-              <span className="ov__accent">NEED {Math.max(0, target - (inn.runs ?? 0))}</span>
-              <span>BALLS {ballsRemaining(match.totalOvers, inn.overs, inn.balls)}</span>
-              <span className="ov__accent">RRR {getRequiredRunRate(target, inn.runs, match.totalOvers, inn.overs, inn.balls)}</span>
+              <span className="ov__accent">{t('target')} {target}</span>
+              <span className="ov__accent">{t('need')} {Math.max(0, target - (inn.runs ?? 0))}</span>
+              <span>{t('balls')} {ballsRemaining(match.totalOvers, inn.overs, inn.balls)}</span>
+              <span className="ov__accent">{t('rrr')} {getRequiredRunRate(target, inn.runs, match.totalOvers, inn.overs, inn.balls)}</span>
             </>
           )}
         </div>
@@ -114,7 +121,7 @@ export default function Overlay({
               <span className="ov__bowlerFigs">
                 {bws?.overs ?? 0}.{bws?.balls ?? 0}-{bws?.maidens ?? 0}-{bws?.runs ?? 0}-{bws?.wickets ?? 0}
               </span>
-              <span className="ov__bowlerEco">Eco {getEconomyRate(bws?.runs ?? 0, bws?.overs ?? 0, bws?.balls ?? 0)}</span>
+              <span className="ov__bowlerEco">{t('eco')} {getEconomyRate(bws?.runs ?? 0, bws?.overs ?? 0, bws?.balls ?? 0)}</span>
             </div>
           )}
 
@@ -127,7 +134,7 @@ export default function Overlay({
 
           {show('fow') && fow.length > 0 && (
             <div className="ov__fow">
-              <span className="ov__fowLabel">FOW</span>
+              <span className="ov__fowLabel">{t('fow')}</span>
               {fow.map((w) => (
                 <span key={w.wicketNumber} className="ov__fowItem">
                   {w.wicketNumber}-{w.retired ? 'ret' : w.score}
@@ -145,7 +152,14 @@ export default function Overlay({
         </>
       )}
 
-      {event && <EventGraphic event={event} />}
+      {show('recent') && layout === 'full' && (() => {
+        const recent = (inn.ballHistory ?? []).filter((b) => b && b.type !== 'NEW_BATSMAN' && typeof b.result === 'string').slice(-6).map((b) => b.result);
+        return recent.length > 0 ? (
+          <div className="ov__recent">{recent.map((r, i) => <span key={i} className={`ov__ball ${ballClass(r)}`}>{ballLabel(r)}</span>)}</div>
+        ) : null;
+      })()}
+
+      {event && <EventGraphic event={event} t={t} />}
     </div>
   );
 }

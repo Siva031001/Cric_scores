@@ -1,0 +1,282 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, Switch, Alert, Share, ActivityIndicator, Image } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { launchImageLibrary } from 'react-native-image-picker';
+import { COLORS, RADIUS, SPACING, TYPE } from '../../constants/theme';
+import Header from '../../components/Header';
+import { STREAM_THEMES } from '../../utils/streamThemes';
+import {
+  DEFAULT_OVERLAY_CONFIG, OverlayConfig, TEMPLATE_OPTIONS, FONT_OPTIONS, SIZE_OPTIONS, LANGUAGE_OPTIONS,
+  SHOW_OPTIONS, BROADCAST_SOFTWARE, isHexColor,
+} from '../../utils/overlayConfig';
+import {
+  getMyHomepageMatches, getCurrentUser, subscribeToMatch, getOverlayForMatch, saveOverlay, setOverlayActive,
+  buildOverlayUrl, buildOverlayPreviewUrl, uploadLocalImageToStorage, OverlayRecord,
+} from '../../utils/firebase';
+
+// Live Score Ticker Studio: pick a match -> pick a template -> customise ->
+// preview -> generate ONE permanent link and paste it into OBS / vMix / etc.
+// Only the match's scorer can open this (checked here and by database rules).
+export default function TickerStudioScreen({ navigation, route }: any) {
+  const [matchId, setMatchId] = useState<string | null>(route?.params?.matchId ?? null);
+  const [match, setMatch] = useState<any>(null);
+  const [myMatches, setMyMatches] = useState<any[] | null>(null);
+  const [config, setConfig] = useState<OverlayConfig>(DEFAULT_OVERLAY_CONFIG);
+  const [record, setRecord] = useState<OverlayRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [openSw, setOpenSw] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [previewKey, setPreviewKey] = useState(0);
+  const uid = getCurrentUser()?.uid;
+
+  // Step 1 — which match? (only matches this user scores)
+  useEffect(() => {
+    if (matchId) return;
+    getMyHomepageMatches().then((all: any[]) => {
+      const mine = (all ?? []).filter((m) => m.scorerId === uid && m.status !== 'completed');
+      setMyMatches(mine);
+    }).catch(() => setMyMatches([]));
+  }, [matchId, uid]);
+
+  useEffect(() => {
+    if (!matchId) return;
+    const unsub = subscribeToMatch(matchId, setMatch);
+    getOverlayForMatch(matchId).then((rec) => {
+      if (rec) { setRecord(rec); setConfig({ ...DEFAULT_OVERLAY_CONFIG, ...rec.config, show: { ...DEFAULT_OVERLAY_CONFIG.show, ...(rec.config?.show ?? {}) }, brand: { ...DEFAULT_OVERLAY_CONFIG.brand, ...(rec.config?.brand ?? {}) }, sponsor: { ...DEFAULT_OVERLAY_CONFIG.sponsor, ...(rec.config?.sponsor ?? {}) } }); }
+    }).catch(() => {});
+    return unsub;
+  }, [matchId]);
+
+  const isScorer = !!match && match.scorerId === uid;
+  const update = (patch: Partial<OverlayConfig>) => { setConfig((c) => ({ ...c, ...patch })); setDirty(true); };
+  const setColor = (k: 'primary' | 'secondary' | 'text' | 'accent', v: string) => update({ colors: { ...(config.colors ?? {}), [k]: v } });
+
+  // Debounced so typing a colour doesn't reload the preview on every key.
+  const previewConfig = useMemo(() => {
+    const c: any = { ...config };
+    if (c.colors) {
+      const ok: any = {};
+      (['primary', 'secondary', 'text', 'accent'] as const).forEach((k) => { if (c.colors[k] && isHexColor(c.colors[k])) ok[k] = c.colors[k].trim(); });
+      c.colors = Object.keys(ok).length ? ok : null;
+    }
+    return c;
+  }, [config]);
+  useEffect(() => {
+    if (!matchId) return;
+    const h = setTimeout(() => setPreviewUrl(buildOverlayPreviewUrl(matchId, previewConfig)), 450);
+    return () => clearTimeout(h);
+  }, [matchId, previewConfig]);
+
+  const pickImage = (field: 'tournamentLogo' | 'sponsorLogo') => {
+    launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 600, maxHeight: 600 }, async (res) => {
+      const uri = res.assets?.[0]?.uri;
+      if (!uri) return;
+      setUploading(field);
+      try {
+        const url = await uploadLocalImageToStorage(uri, `overlay_assets/${uid}-${Date.now()}.jpg`);
+        if (field === 'tournamentLogo') update({ brand: { ...config.brand, tournamentLogo: url } });
+        else update({ sponsor: { ...config.sponsor, logo: url } });
+      } catch (e: any) { Alert.alert('Upload failed', e?.message ?? 'Please try again.'); }
+      finally { setUploading(null); }
+    });
+  };
+
+  const generate = async () => {
+    if (!matchId || !isScorer) return;
+    for (const k of ['primary', 'secondary', 'text', 'accent'] as const) {
+      const v = config.colors?.[k];
+      if (v && !isHexColor(v)) { Alert.alert('Colour needs fixing', `Use a colour like #1a6fa8 for "${k}", or clear the box.`); return; }
+    }
+    setSaving(true);
+    try {
+      const rec = await saveOverlay(matchId, previewConfig, record);
+      setRecord(rec); setDirty(false);
+      Alert.alert(record ? 'Saved' : 'Link ready', record ? 'Your stream updates by itself. The link is the same.' : 'Copy the link and add it to your streaming software.');
+    } catch (e: any) { Alert.alert('Could not save', e?.message ?? 'Please try again.'); }
+    finally { setSaving(false); }
+  };
+
+  const url = record ? buildOverlayUrl(record.token) : '';
+  const shareUrl = () => Share.share({ message: url }).catch(() => {});
+
+  // ── Step 1 screen: choose a match ──
+  if (!matchId) {
+    return (
+      <View style={s.container}>
+        <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+        <ScrollView contentContainerStyle={s.content}>
+          <Text style={s.lead}>Choose a match you score. You get one permanent link per match.</Text>
+          {myMatches === null ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 30 }} /> : myMatches.length === 0 ? (
+            <Text style={s.note}>No live or upcoming matches that you score. Start a match first, then come back.</Text>
+          ) : myMatches.map((m) => (
+            <TouchableOpacity key={m.id} style={s.matchRow} onPress={() => setMatchId(m.id)}>
+              <Text style={s.matchTitle}>{m.team1} vs {m.team2}</Text>
+              <Text style={s.note}>{m.status === 'live' ? 'LIVE' : 'Upcoming'} · ID {m.id}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  if (match && !isScorer) {
+    return (
+      <View style={s.container}>
+        <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+        <View style={s.content}><Text style={s.note}>Only the scorer of this match can create or change its overlay link.</Text></View>
+      </View>
+    );
+  }
+
+  const chip = (label: string, on: boolean, onPress: () => void, key?: string) => (
+    <TouchableOpacity key={key ?? label} style={[s.chip, on && s.chipOn]} onPress={onPress}><Text style={[s.chipTxt, on && s.chipTxtOn]}>{label}</Text></TouchableOpacity>
+  );
+
+  return (
+    <View style={s.container}>
+      <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+        <Text style={s.lead}>{match ? `${match.team1} vs ${match.team2}` : 'Loading…'}</Text>
+
+        {/* 4. Preview */}
+        <Text style={s.h}>Preview</Text>
+        <View style={s.previewBox}>
+          <View style={s.checker} />
+          {previewUrl ? (
+            <WebView key={previewKey} source={{ uri: previewUrl }} style={s.web} backgroundColor="transparent" originWhitelist={['https://*']} javaScriptEnabled
+              onError={() => {}} scrollEnabled={false} />
+          ) : null}
+        </View>
+        <Text style={s.note}>This is how it looks on top of your video. It shows once the match has its first two batters and a bowler. Needs the overlay site to be online.</Text>
+        <TouchableOpacity onPress={() => setPreviewKey((k) => k + 1)}><Text style={s.link}>Reload preview</Text></TouchableOpacity>
+
+        {/* 2. Templates */}
+        <Text style={s.h}>1. Template</Text>
+        <Text style={s.note}>Changing template never changes the match.</Text>
+        {TEMPLATE_OPTIONS.map((t) => (
+          <TouchableOpacity key={t.id} style={[s.tplRow, config.template === t.id && s.tplOn]} onPress={() => update({ template: t.id })}>
+            <View style={{ flex: 1 }}><Text style={s.tplName}>{t.name}</Text><Text style={s.note}>{t.desc}</Text></View>
+            <Text style={s.kind}>{t.kind === 'compact' ? 'COMPACT' : 'DETAILED'}</Text>
+          </TouchableOpacity>
+        ))}
+
+        {/* 3. Customise */}
+        <Text style={s.h}>2. Colours</Text>
+        <View style={s.wrapRow}>
+          {STREAM_THEMES.map((th) => chip(th.name, config.themeId === th.id && !config.colors, () => update({ themeId: th.id, colors: null }), th.id))}
+        </View>
+        <Text style={s.note}>Or set your own (like #1a6fa8):</Text>
+        {(['primary', 'secondary', 'text', 'accent'] as const).map((k) => (
+          <View key={k} style={s.colorRow}>
+            <Text style={s.colorLbl}>{k === 'primary' ? 'Highlight' : k === 'secondary' ? 'Background' : k === 'text' ? 'Text' : 'Accent'}</Text>
+            <TextInput style={[s.input, { flex: 1 }, !!config.colors?.[k] && !isHexColor(config.colors?.[k] as string) && { borderColor: COLORS.red }]}
+              placeholder="#rrggbb" placeholderTextColor={COLORS.textMuted} autoCapitalize="none" autoCorrect={false}
+              value={config.colors?.[k] ?? ''} onChangeText={(v) => setColor(k, v)} maxLength={7} />
+            <View style={[s.swatch, { backgroundColor: config.colors?.[k] && isHexColor(config.colors[k] as string) ? (config.colors[k] as string) : 'transparent' }]} />
+          </View>
+        ))}
+
+        <Text style={s.h}>3. Font and size</Text>
+        <View style={s.wrapRow}>{FONT_OPTIONS.map((f) => chip(f.name, config.font === f.id, () => update({ font: f.id }), f.id))}</View>
+        <View style={s.wrapRow}>{SIZE_OPTIONS.map((z) => chip(z.label, config.scale === z.value, () => update({ scale: z.value }), z.label))}</View>
+        <View style={s.wrapRow}>{chip('Bottom of screen', config.position === 'bottom', () => update({ position: 'bottom' }))}{chip('Top of screen', config.position === 'top', () => update({ position: 'top' }))}</View>
+        <Text style={s.note}>Bottom / top applies to Bar, Broadcast and Minimal.</Text>
+
+        <Text style={s.h}>4. What to show</Text>
+        {SHOW_OPTIONS.map((o) => (
+          <View key={o.key} style={s.switchRow}><Text style={s.colorLbl}>{o.label}</Text>
+            <Switch value={config.show[o.key]} onValueChange={(v) => update({ show: { ...config.show, [o.key]: v } })} /></View>
+        ))}
+
+        <Text style={s.h}>5. Branding</Text>
+        <TextInput style={s.input} placeholder="Tournament name (optional)" placeholderTextColor={COLORS.textMuted} value={config.brand.tournamentName} onChangeText={(v) => update({ brand: { ...config.brand, tournamentName: v } })} />
+        <View style={s.logoRow}>
+          {config.brand.tournamentLogo ? <Image source={{ uri: config.brand.tournamentLogo }} style={s.logo} resizeMode="contain" /> : null}
+          <TouchableOpacity style={s.smallBtn} onPress={() => pickImage('tournamentLogo')}>{uploading === 'tournamentLogo' ? <ActivityIndicator /> : <Text style={s.smallBtnTxt}>{config.brand.tournamentLogo ? 'Change' : 'Add'} tournament logo</Text>}</TouchableOpacity>
+          {config.brand.tournamentLogo ? <TouchableOpacity onPress={() => update({ brand: { ...config.brand, tournamentLogo: '' } })}><Text style={s.link}>Remove</Text></TouchableOpacity> : null}
+        </View>
+        <TextInput style={s.input} placeholder="Sponsor text (optional)" placeholderTextColor={COLORS.textMuted} value={config.sponsor.text} onChangeText={(v) => update({ sponsor: { ...config.sponsor, text: v } })} />
+        <View style={s.logoRow}>
+          {config.sponsor.logo ? <Image source={{ uri: config.sponsor.logo }} style={s.logo} resizeMode="contain" /> : null}
+          <TouchableOpacity style={s.smallBtn} onPress={() => pickImage('sponsorLogo')}>{uploading === 'sponsorLogo' ? <ActivityIndicator /> : <Text style={s.smallBtnTxt}>{config.sponsor.logo ? 'Change' : 'Add'} sponsor logo</Text>}</TouchableOpacity>
+          {config.sponsor.logo ? <TouchableOpacity onPress={() => update({ sponsor: { ...config.sponsor, logo: '' } })}><Text style={s.link}>Remove</Text></TouchableOpacity> : null}
+        </View>
+        <Text style={s.note}>Team logos come from the match. Sponsor shows in Classic and Sidebar.</Text>
+
+        <Text style={s.h}>6. Language</Text>
+        <View style={s.wrapRow}>{LANGUAGE_OPTIONS.map((l) => chip(l.name, config.lang === l.id, () => update({ lang: l.id }), l.id))}</View>
+        <Text style={s.note}>Only labels change (like Target, Need, Wicket). Team and player names stay exactly as you typed them. The match data is not changed.</Text>
+
+        {/* 5-6. Generate + use */}
+        <Text style={s.h}>7. Your link</Text>
+        <TouchableOpacity style={[s.primary, saving && { opacity: 0.6 }]} disabled={saving || !isScorer} onPress={generate}>
+          {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{record ? (dirty ? 'Save changes' : 'Saved') : 'Generate link'}</Text>}
+        </TouchableOpacity>
+        {record ? (
+          <View style={s.linkBox}>
+            <Text selectable style={s.url}>{url}</Text>
+            <View style={s.wrapRow}>
+              <TouchableOpacity style={s.smallBtn} onPress={shareUrl}><Text style={s.smallBtnTxt}>Copy / Share link</Text></TouchableOpacity>
+              <TouchableOpacity style={s.smallBtn} onPress={async () => { try { await setOverlayActive(record.token, !record.active); setRecord({ ...record, active: !record.active }); } catch (e: any) { Alert.alert('Error', e?.message); } }}>
+                <Text style={s.smallBtnTxt}>{record.active ? 'Switch overlay off' : 'Switch overlay on'}</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={s.note}>This link stays the same for the whole match. Saved changes appear on your stream by themselves — no refresh, no new link. The overlay only shows scores; it cannot change them. Anyone with the link can see it, so share it only with your streaming setup.</Text>
+          </View>
+        ) : null}
+
+        <Text style={s.h}>Add it to your streaming software</Text>
+        {BROADCAST_SOFTWARE.map((sw) => (
+          <View key={sw.name}>
+            <TouchableOpacity style={s.swHead} onPress={() => setOpenSw(openSw === sw.name ? null : sw.name)}><Text style={s.tplName}>{sw.name}</Text><Text style={s.note}>{openSw === sw.name ? '−' : '+'}</Text></TouchableOpacity>
+            {openSw === sw.name && sw.steps.map((st, i) => <Text key={i} style={s.step}>{i + 1}. {st}</Text>)}
+          </View>
+        ))}
+
+        <TouchableOpacity style={[s.smallBtn, { alignSelf: 'flex-start', marginTop: SPACING.lg }]} onPress={() => navigation.navigate('MatchHighlights', { matchId })}>
+          <Text style={s.smallBtnTxt}>View match highlights</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  content: { padding: SPACING.lg, paddingBottom: 80, gap: SPACING.sm },
+  lead: { ...TYPE.title, color: COLORS.text, marginBottom: SPACING.xs },
+  h: { ...TYPE.h2, color: COLORS.text, marginTop: SPACING.lg },
+  note: { ...TYPE.body, fontSize: 12, color: COLORS.textSecondary },
+  link: { ...TYPE.body, fontSize: 13, fontWeight: '700', color: COLORS.blue },
+  matchRow: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.border },
+  matchTitle: { ...TYPE.title, color: COLORS.text },
+  previewBox: { width: '100%', aspectRatio: 16 / 9, borderRadius: RADIUS.md, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.border, backgroundColor: '#1f2937' },
+  checker: { ...StyleSheet.absoluteFillObject, backgroundColor: '#374151', opacity: 0.6 },
+  web: { flex: 1, backgroundColor: 'transparent' },
+  tplRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.border },
+  tplOn: { borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
+  tplName: { ...TYPE.title, fontSize: 15, color: COLORS.text },
+  kind: { ...TYPE.label, fontSize: 9, color: COLORS.primary },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, alignItems: 'center' },
+  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.round, backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border },
+  chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  chipTxt: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
+  chipTxtOn: { color: COLORS.onPrimary, fontWeight: '700' },
+  colorRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  colorLbl: { ...TYPE.body, color: COLORS.text, width: 100 },
+  swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border },
+  input: { backgroundColor: COLORS.card, color: COLORS.text, padding: 11, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, ...TYPE.body },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  logo: { width: 44, height: 44, borderRadius: 6, backgroundColor: '#000' },
+  smallBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.md, backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border },
+  smallBtnTxt: { ...TYPE.body, fontSize: 13, fontWeight: '700', color: COLORS.text },
+  primary: { backgroundColor: COLORS.primary, paddingVertical: 14, borderRadius: RADIUS.md, alignItems: 'center' },
+  primaryTxt: { ...TYPE.button, fontSize: 15, color: COLORS.onPrimary },
+  linkBox: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, gap: SPACING.sm, borderWidth: 1, borderColor: COLORS.border },
+  url: { ...TYPE.body, fontSize: 12, color: COLORS.primaryLight },
+  swHead: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
+  step: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, paddingVertical: 3, paddingLeft: SPACING.sm },
+});

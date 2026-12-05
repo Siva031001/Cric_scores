@@ -111,6 +111,8 @@ export default function ScoringScreen({ route, navigation }: any) {
   const [runOutEndSelected, setRunOutEndSelected] = useState<"striker"|"nonStriker"|null>(null);
   const [showRunOutRuns, setShowRunOutRuns] = useState(false);
   const [runOutRuns, setRunOutRuns] = useState(0);
+  const [showRunOutAttr, setShowRunOutAttr] = useState(false);
+  const [runOutAttr, setRunOutAttr] = useState<"BATTER"|"BYE"|"LEG_BYE">("BATTER");
   const [showOpenerSelect, setShowOpenerSelect] = useState(false);
   const [openerStep, setOpenerStep] = useState<"striker"|"nonStriker"|"bowler">("striker");
   const [opener1Id, setOpener1Id] = useState<number|null>(null);
@@ -572,7 +574,16 @@ useEffect(() => {
 
   const handleRunOutRunsSelect = (runs: number) => {
     setRunOutRuns(runs);
+    setRunOutAttr("BATTER");
     setShowRunOutRuns(false);
+    // Who the completed runs belong to only matters when some were run.
+    if (runs > 0) setShowRunOutAttr(true);
+    else setShowRunOutFielder(true);
+  };
+
+  const handleRunOutAttrSelect = (attr: "BATTER"|"BYE"|"LEG_BYE") => {
+    setRunOutAttr(attr);
+    setShowRunOutAttr(false);
     setShowRunOutFielder(true);
   };
 
@@ -587,10 +598,12 @@ useEffect(() => {
       endOut: runOutEndSelected ?? undefined,
       fielderName,
       runsCompleted: runOutRuns,
+      runAttribution: runOutAttr,
     });
     setRunOutWhoSelected(null);
     setRunOutEndSelected(null);
     setRunOutRuns(0);
+    setRunOutAttr("BATTER");
   };
 
   const handleCatchOrStumpFielder = (fielderName: string) => {
@@ -1418,6 +1431,25 @@ useEffect(() => {
             </TouchableOpacity>
           ))}
           <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutRuns(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); }}>
+            <Text style={s.cancelTxt}>Cancel</Text>
+          </TouchableOpacity>
+        </View></View>
+      </Modal>
+
+      <Modal visible={showRunOutAttr} transparent animationType="slide">
+        <View style={s.mOverlay}><View style={s.modal}>
+          <Text style={s.mTitle}>Who scored the {runOutRuns} run{runOutRuns === 1 ? '' : 's'} scored by?</Text>
+          {([
+            { key: "BATTER", label: "Off the bat", sub: "Runs go to the batter" },
+            { key: "BYE", label: "Byes + Run Out", sub: "Extras (byes), not against the bowler" },
+            { key: "LEG_BYE", label: "Leg Byes + Run Out", sub: "Extras (leg byes), not against the bowler" },
+          ] as const).map((o) => (
+            <TouchableOpacity key={o.key} style={[s.endBtn, { borderColor: COLORS.yellow, marginBottom: 10 }]} onPress={() => handleRunOutAttrSelect(o.key)}>
+              <Text style={s.endBtnTxt}>{o.label}</Text>
+              <Text style={{ color: COLORS.textSecondary, fontSize: 12, textAlign: "center" }}>{o.sub}</Text>
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutAttr(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setRunOutRuns(0); setRunOutAttr("BATTER"); }}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>

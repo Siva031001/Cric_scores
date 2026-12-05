@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions, Image } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../constants/theme';
 import { getTournamentDisplayStatus } from '../utils/firebase';
+import TournamentBanner from './TournamentBanner';
 import Badge from './Badge';
 
 // Poster-style cards, so the banner is the card rather than a strip inside it.
@@ -54,7 +55,7 @@ export default function LiveTournamentCarousel({ tournaments, onPress }: { tourn
         return (
           <TouchableOpacity key={t.id} style={[s.card, { width: CARD_WIDTH, height: CARD_HEIGHT }]} onPress={() => onPress(t)} activeOpacity={0.85}>
             {t.bannerUrl ? (
-              <Image source={{ uri: t.bannerUrl }} style={s.banner} resizeMode="cover" />
+              <TournamentBanner uri={t.bannerUrl} adjust={t.bannerAdjust} style={s.banner} />
             ) : (
               <View style={[s.banner, { backgroundColor: palette[0] }]}>
                 <View style={[s.bannerAccent, { backgroundColor: palette[1] }]} />

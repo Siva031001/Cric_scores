@@ -14,21 +14,14 @@ import Badge from '../../components/Badge';
 export default function MyTournamentScreen({ navigation }: any) {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  const [segment, setSegment] = useState<'created' | 'participating'>('created');
 
     useEffect(() => {
     const unsub = navigation.addListener('focus', async () => {
       setLoading(true);
       try {
         const data = await getMyTournaments();
-        // This screen represents tournaments the user PLAYS in, not ones
-        // they organize — organizer-owned tournaments are already shown
-        // separately via the Homepage's own "My Tournaments" filter chip.
-        // If a tournament is both created by the user and they're also a
-        // participant, organizer ownership takes priority (it's excluded
-        // here and only appears in the organizer view).
-        const myUid = getCurrentUser()?.uid;
-        const playedTournaments = data.filter((t: any) => t.createdBy !== myUid);
-        setTournaments(playedTournaments);
+        setTournaments(data);
       } catch (e) { console.error(e); }
       finally { setLoading(false); }
     });
@@ -40,6 +33,13 @@ export default function MyTournamentScreen({ navigation }: any) {
       <ActivityIndicator size="large" color={COLORS.primary} />
     </View>
   );
+
+  const myUid = getCurrentUser()?.uid;
+  // A tournament you organise always counts as "Created", even if you also
+  // play in it. "Participating" = ones you joined (e.g. as a captain).
+  const created = tournaments.filter((t: any) => t.createdBy === myUid);
+  const participating = tournaments.filter((t: any) => t.createdBy !== myUid);
+  const shown = segment === 'created' ? created : participating;
 
   return (
     <View style={styles.container}>
@@ -53,23 +53,48 @@ export default function MyTournamentScreen({ navigation }: any) {
           used across the app, non-interactive and purely decorative. Starts
           below the header's own opaque background so it never overlaps the
           title. */}
-      {tournaments.length > 0 && (
+      <View style={styles.segmentRow}>
+        {([['created', 'Created', created.length], ['participating', 'Participating', participating.length]] as const).map(([key, label, n]) => (
+          <TouchableOpacity key={key} style={[styles.segment, segment === key && styles.segmentActive]} onPress={() => setSegment(key)}>
+            <Text style={[styles.segmentTxt, segment === key && styles.segmentTxtActive]}>{label} ({n})</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      <View style={styles.actionRow}>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('CreateTournament')}>
+          <Text style={styles.actionTxt}>➕  Create tournament</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('JoinAsCaptain')}>
+          <Text style={styles.actionTxt}>✉️  Join with invite code</Text>
+        </TouchableOpacity>
+      </View>
+      {shown.length > 0 && (
         <View pointerEvents="none" style={styles.heroBlobWrap}>
           <View style={[styles.heroBlob, { backgroundColor: COLORS.blue, top: -30, left: -30 }]} />
           <View style={[styles.heroBlob, { backgroundColor: COLORS.teal, top: -10, right: -50 }]} />
         </View>
       )}
-      {tournaments.length === 0 ? (
-        <EmptyState
-          icon="🏆"
-          title="No Tournaments"
-          subtitle="Create your first tournament"
-          btnText="Create Tournament"
-          onBtn={() => navigation.navigate('CreateTournament')}
-        />
+      {shown.length === 0 ? (
+        segment === 'created' ? (
+          <EmptyState
+            icon="🏆"
+            title="No tournaments created"
+            subtitle="Create your first tournament"
+            btnText="Create Tournament"
+            onBtn={() => navigation.navigate('CreateTournament')}
+          />
+        ) : (
+          <EmptyState
+            icon="✉️"
+            title="Not participating yet"
+            subtitle="Enter a captain invite code to join a tournament"
+            btnText="Join with invite code"
+            onBtn={() => navigation.navigate('JoinAsCaptain')}
+          />
+        )
       ) : (
         <FlatList
-          data={tournaments}
+          data={shown}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           renderItem={({ item }) => {
@@ -117,8 +142,16 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background },
   // Starts at ~ the header's own height (paddingTop 50 + paddingBottom +
   // title line) so the blobs never draw over the header's title/back button.
-  heroBlobWrap: { position: 'absolute', top: 95, left: 0, right: 0, height: 140, overflow: 'hidden' },
+  heroBlobWrap: { position: 'absolute', top: 195, left: 0, right: 0, height: 140, overflow: 'hidden' },
   heroBlob: { position: 'absolute', width: 150, height: 150, borderRadius: 75, opacity: 0.12 },
+  segmentRow: { flexDirection: 'row', marginHorizontal: SPACING.lg, marginTop: SPACING.md, backgroundColor: COLORS.card2, borderRadius: RADIUS.round, padding: 3, borderWidth: 1, borderColor: COLORS.border },
+  segment: { flex: 1, paddingVertical: 9, borderRadius: RADIUS.round, alignItems: 'center' },
+  segmentActive: { backgroundColor: COLORS.primary },
+  segmentTxt: { ...TYPE.body, fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  segmentTxtActive: { color: COLORS.onPrimary, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', gap: SPACING.sm, marginHorizontal: SPACING.lg, marginTop: SPACING.sm },
+  actionBtn: { flex: 1, paddingVertical: 10, paddingHorizontal: 6, borderRadius: RADIUS.md, alignItems: 'center', backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border },
+  actionTxt: { ...TYPE.body, fontSize: 12, fontWeight: '700', color: COLORS.text },
   list: { padding: SPACING.lg, gap: 12 },
   card: {
     backgroundColor: COLORS.card, borderRadius: RADIUS.lg,

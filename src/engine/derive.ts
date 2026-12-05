@@ -97,6 +97,12 @@ export interface WicketAction {
   /** Runs completed before the dismissal (run-outs). Ignored if illegalDelivery is set — see below. */
   runsCompleted?: number;
   /**
+   * Run-out only: who the completed runs are credited to. Defaults to the
+   * batter. BYE / LEG_BYE book them as extras (batter gets 0, bowler is not
+   * charged) — "byes + run out" / "leg byes + run out".
+   */
+  runAttribution?: 'BATTER' | 'BYE' | 'LEG_BYE';
+  /**
    * Run-out/obstructing-the-field only: the END the wicket was actually
    * broken at, independent of which named batter that turns out to be — a
    * mix-up can dismiss either batter at either end regardless of runs
@@ -604,6 +610,18 @@ export const deriveEvent = (
         );
       }
 
+      const runAttribution = action.runAttribution ?? 'BATTER';
+      if (runAttribution !== 'BATTER') {
+        if (dismissal !== 'RUN_OUT') {
+          throw new EngineError('INVALID_RUNS', 'Byes or leg byes can only be combined with a run out');
+        }
+        if (illegal) {
+          throw new EngineError('INVALID_RUNS', 'Use the wide / no-ball total for runs on an illegal delivery');
+        }
+      }
+      const byeRuns = runAttribution === 'BYE' ? runsCompleted : 0;
+      const legByeRuns = runAttribution === 'LEG_BYE' ? runsCompleted : 0;
+
       const playerOutId = action.playerOutId ?? state.strikerId;
       if (playerOutId !== state.strikerId && playerOutId !== state.nonStrikerId) {
         throw new EngineError('INVALID_PLAYER', 'The dismissed batter must be at the crease');
@@ -650,14 +668,14 @@ export const deriveEvent = (
         // Runs completed before a run out belong to the batter who faced it
         // — only meaningful on a legal delivery; an illegal delivery's runs
         // are extras (wide/no-ball), never the batter's own.
-        batterRuns: runsCompleted,
+        batterRuns: runAttribution === 'BATTER' ? runsCompleted : 0,
         totalRuns: illegal ? illegalTotal : runsCompleted,
         // Same "runs run beyond the automatic penalty decide strike
         // rotation" rule the standalone WIDE/NO_BALL actions use.
         crossingRuns: illegal ? beyondPenalty : runsCompleted,
         runType: (illegal ? beyondPenalty : runsCompleted) > 0 ? 'RUNNING' : 'NONE',
         boundary: 0,
-        extras: { wide: wideExtra, noBall: noBallExtra, bye: 0, legBye: 0, penalty: 0 },
+        extras: { wide: wideExtra, noBall: noBallExtra, bye: byeRuns, legBye: legByeRuns, penalty: 0 },
         freeHitAfter: illegal
           ? illegal.type === 'NO_BALL'
             ? rules.freeHitAfterNoBall

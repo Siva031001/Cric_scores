@@ -254,6 +254,8 @@ export interface Tournament {
   /** Tournament poster/photo, uploaded at creation. Rendered by
    *  LiveTournamentCarousel and the TournamentDetail header. */
   bannerUrl?: string | null;
+  /** How the owner positioned the photo (see TournamentBanner). Absent = plain cover. */
+  bannerAdjust?: { mode: 'fit' | 'fill'; zoom: number; x: number; y: number } | null;
   format?: string;
   tournamentFormat?: TournamentFormatType;
   pools?: Pool[];
