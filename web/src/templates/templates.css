@@ -1,7 +1,7 @@
 /* Shared by the Broadcast / Minimal / Sidebar templates. Colours, font and
    size come from CSS variables set once in Ticker.jsx. */
 .tp { position: fixed; inset: 0; pointer-events: none; font-family: var(--ov-font); color: var(--ov-text); -webkit-font-smoothing: antialiased; }
-.tp > * { zoom: var(--ov-scale, 1); }
+.tp > * { zoom: calc(var(--ov-scale, 1) * 1.5); }
 .tp__logo { width: 38px; height: 38px; border-radius: 6px; object-fit: contain; }
 .tp__logo--sm { width: 22px; height: 22px; }
 .tp__team { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .85; }
@@ -44,3 +44,44 @@
 .tp__chase { background: rgba(255,255,255,.1); border-left: 3px solid var(--ov-accent); border-radius: 6px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
 .tp__block { display: flex; flex-direction: column; gap: 4px; }
 .tp__h { font-size: 10px; font-weight: 800; letter-spacing: .08em; color: var(--ov-primary); border-bottom: 1px solid rgba(255,255,255,.15); padding-bottom: 2px; }
+
+/* Full cards: batting / bowling scorecard, match summary */
+.cd { position: fixed; inset: 0; pointer-events: none; font-family: var(--ov-font); color: var(--ov-text); display: flex; align-items: center; justify-content: center; -webkit-font-smoothing: antialiased; }
+.cd > .cd__panel { zoom: calc(var(--ov-scale, 1) * 1.25); width: 820px; max-width: 94%; background: var(--ov-secondary); border-radius: 14px; padding: 18px 22px; box-shadow: 0 8px 36px rgba(0,0,0,.55); border-top: 4px solid var(--ov-primary); animation: cd-in .45s ease-out; }
+@keyframes cd-in { from { opacity: 0; transform: translateY(24px) scale(.97); } to { opacity: 1; transform: none; } }
+.cd__head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.cd__logo { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; }
+.cd__team { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; }
+.cd__score { margin-left: auto; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cd__score small, .cd__bigScore small { font-size: 14px; font-weight: 700; color: var(--ov-primary); }
+.cd__table { width: 100%; border-collapse: collapse; font-size: 17px; font-variant-numeric: tabular-nums; }
+.cd__table th { font-size: 12px; letter-spacing: .08em; color: var(--ov-primary); text-align: right; padding: 4px 8px; border-bottom: 1px solid rgba(255,255,255,.2); }
+.cd__table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.cd__table th.l, .cd__table td.l { text-align: left; }
+.cd__table td.l b { text-transform: uppercase; letter-spacing: .02em; }
+.cd__table tr.is-out { opacity: .8; } .cd__table tr.is-in td.l b { color: var(--ov-accent); }
+.cd__dot { display: inline-block; width: 16px; color: var(--ov-accent); font-size: 12px; }
+.cd__sub { font-size: 12px; opacity: .75; padding-left: 16px; text-transform: none; }
+.cd__foot { display: flex; justify-content: space-between; margin-top: 10px; font-size: 15px; font-weight: 600; }
+.cd__small { font-size: 13px; opacity: .85; margin-top: 6px; }
+.cd__kicker { font-size: 12px; font-weight: 800; letter-spacing: .12em; color: var(--ov-primary); }
+.cd__title { font-size: 26px; font-weight: 800; margin: 4px 0 14px; }
+.cd__sides { display: flex; gap: 16px; }
+.cd__side { flex: 1; background: rgba(255,255,255,.07); border-radius: 10px; padding: 12px 14px; }
+.cd__sideHead { display: flex; align-items: center; gap: 8px; }
+.cd__bigScore { font-size: 38px; font-weight: 800; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+.cd__status { margin-top: 14px; padding: 10px 14px; border-left: 4px solid var(--ov-accent); background: rgba(255,255,255,.1); border-radius: 6px; font-size: 20px; font-weight: 800; }
+
+.tp__code { font-size: 10px; opacity: .6; margin-left: 4px; }
+.tp__toss { font-style: italic; opacity: .9; text-transform: uppercase; }
+
+/* Bigger type for Broadcast / Minimal / Sidebar (the 1.5x zoom above scales it again) */
+.tp__team { font-size: 15px; } .tp__score { font-size: 38px; } .tp__score--xl { font-size: 46px; }
+.tp__line { font-size: 17px; } .tp__info { font-size: 15px; } .tp__small { font-size: 14px; } .tp__tag { font-size: 14px; }
+.tp__ball { min-width: 30px; height: 30px; border-radius: 15px; font-size: 15px; }
+.tp__logo { width: 52px; height: 52px; }
+.tp--broadcast > .tp__row { padding: 12px 22px; gap: 26px; }
+.tp--broadcast .tp__mid { flex: 1 1 0; min-width: 0; }
+.tp--broadcast .tp__right { margin-left: 0; flex: 1 1 0; min-width: 0; }
+.tp--sidebar > .tp__panel { width: 340px; }
+.tp--minimal .tp__score { font-size: 30px; }

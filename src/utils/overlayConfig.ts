@@ -2,7 +2,9 @@
 // same field names — saved to overlays/{token}/config and read live by the
 // overlay page. Only appearance lives here; match data is never copied or changed.
 
-export type TemplateId = 'classic' | 'bar' | 'broadcast' | 'minimal' | 'sidebar';
+export type LayoutId = 'classic' | 'bar' | 'broadcast' | 'minimal' | 'sidebar';
+export type BarStyleId = 'twin-banner' | 'amber-wave' | 'slim-white' | 'violet-pulse' | 'ember-strip' | 'indigo-pill' | 'spark-blue' | 'gold-rush' | 'edge-split' | 'pearl-blue' | 'crown-circle' | 'teal-line' | 'aqua-flow' | 'lime-glow' | 'steel-duo' | 'navy-slate' | 'dusk-gradient' | 'green-field' | 'frosted-glass';
+export type TemplateId = LayoutId | BarStyleId;
 export type FontId = 'sans' | 'serif' | 'condensed' | 'mono';
 export type LangId = 'en' | 'hi' | 'ta' | 'te' | 'kn' | 'ml';
 export type ShowKey = 'batsmen' | 'bowler' | 'partnership' | 'fow' | 'recent' | 'logo' | 'sponsor' | 'tournament';
@@ -41,12 +43,37 @@ export const TEMPLATE_OPTIONS: Array<{ id: TemplateId; name: string; kind: 'comp
   { id: 'sidebar', name: 'Sidebar', kind: 'detailed', desc: 'Tall panel on the left with full match info' },
 ];
 
+// 19 single-bar designs (same information, different colours and shapes).
+// Generated from web/src/variants.js — keep the two in step (a web test checks it).
+export const BAR_STYLE_OPTIONS: Array<{ id: BarStyleId; name: string; swatch: [string, string] }> = [
+  { id: 'twin-banner', name: 'Twin Banner', swatch: ['#2457b8', '#ffffff'] },
+  { id: 'amber-wave', name: 'Amber Wave', swatch: ['#ff9f43', '#ffffff'] },
+  { id: 'slim-white', name: 'Slim White', swatch: ['#f8f8f8', '#1fb6a6'] },
+  { id: 'violet-pulse', name: 'Violet Pulse', swatch: ['#7b3fe4', '#94a3b8'] },
+  { id: 'ember-strip', name: 'Ember Strip', swatch: ['#14141a', '#ffb347'] },
+  { id: 'indigo-pill', name: 'Indigo Pill', swatch: ['#3b2fd1', '#ffffff'] },
+  { id: 'spark-blue', name: 'Spark Blue', swatch: ['#f4f7fb', '#1d5fd1'] },
+  { id: 'gold-rush', name: 'Gold Rush', swatch: ['#0c0c0c', '#ffcf4a'] },
+  { id: 'edge-split', name: 'Edge Split', swatch: ['#ffffff', '#1e7bd7'] },
+  { id: 'pearl-blue', name: 'Pearl Blue', swatch: ['#efeadf', '#4d86a8'] },
+  { id: 'crown-circle', name: 'Crown Circle', swatch: ['#16254f', '#e8e1d3'] },
+  { id: 'teal-line', name: 'Teal Line', swatch: ['#123c46', '#1a8a8a'] },
+  { id: 'aqua-flow', name: 'Aqua Flow', swatch: ['#27d3e6', '#0b5d6b'] },
+  { id: 'lime-glow', name: 'Lime Glow', swatch: ['#1d4d6b', '#ffffff'] },
+  { id: 'steel-duo', name: 'Steel Duo', swatch: ['#f3f4f6', '#2f6fd4'] },
+  { id: 'navy-slate', name: 'Navy Slate', swatch: ['#1f3a8a', '#0f1f55'] },
+  { id: 'dusk-gradient', name: 'Dusk Gradient', swatch: ['#0a0a0a', '#f4d020'] },
+  { id: 'green-field', name: 'Green Field', swatch: ['#0f6b3a', '#ffffff'] },
+  { id: 'frosted-glass', name: 'Frosted Glass', swatch: ['#334155', '#94a3b8'] },
+];
+
 export const FONT_OPTIONS: Array<{ id: FontId; name: string }> = [
   { id: 'sans', name: 'Clean' }, { id: 'serif', name: 'Classic' }, { id: 'condensed', name: 'Narrow' }, { id: 'mono', name: 'Digital' },
 ];
 
 export const SIZE_OPTIONS = [
   { label: 'Small', value: 0.85 }, { label: 'Normal', value: 1 }, { label: 'Large', value: 1.25 }, { label: 'Extra', value: 1.5 },
+  { label: 'Huge', value: 1.8 }, { label: 'Giant', value: 2.1 }, { label: 'Max', value: 2.5 },
 ];
 
 export const LANGUAGE_OPTIONS: Array<{ id: LangId; name: string }> = [
@@ -69,3 +96,42 @@ export const BROADCAST_SOFTWARE: Array<{ name: string; steps: string[] }> = [
   { name: 'Wirecast', steps: ['Add Shot → Web Display.', 'Paste the link. Turn on transparent background if asked.', 'Layer the shot on top of your camera shot.'] },
   { name: 'CameraFi', steps: ['Open Settings → Overlay / Web widget (the name differs by version).', 'Paste the link.', 'If your version has no web overlay, run OBS or PRISM on a PC and use CameraFi only for the camera.'] },
 ];
+
+// One-tap looks. Each only fills in appearance fields (template, colours, font,
+// size, position) — never match data — and can be tweaked afterwards.
+export interface OverlayPreset {
+  id: string;
+  name: string;
+  template: TemplateId;
+  themeId: string;
+  colors?: NonNullable<OverlayConfig['colors']>;
+  font: FontId;
+  scale?: number;
+  position?: 'bottom' | 'top';
+}
+
+export const OVERLAY_PRESETS: OverlayPreset[] = [
+  { id: 'fresh-field', name: 'Fresh Field', template: 'classic', themeId: 'modern', font: 'sans' },
+  { id: 'crystal', name: 'Crystal Glass', template: 'broadcast', themeId: 'glass', font: 'sans' },
+  { id: 'clean', name: 'Clean Minimal', template: 'minimal', themeId: 'minimal', font: 'sans' },
+  { id: 'retro-neon', name: 'Retro Neon', template: 'bar', themeId: 'neon', font: 'mono' },
+  { id: 'heritage', name: 'Heritage', template: 'sidebar', themeId: 'international', font: 'serif' },
+  { id: 'victory', name: 'Victory Orange', template: 'broadcast', themeId: 'classic', font: 'condensed', colors: { primary: '#f97316', secondary: '#1f1300', text: '#ffffff', accent: '#fde047' } },
+  { id: 'purple-night', name: 'Purple Night', template: 'classic', themeId: 'gradient', font: 'sans' },
+  { id: 'blue-edge', name: 'Blue Edge', template: 'bar', themeId: 'classic', font: 'sans', position: 'top' },
+  { id: 'ocean', name: 'Ocean Breeze', template: 'broadcast', themeId: 'classic', font: 'sans', colors: { primary: '#06b6d4', secondary: '#082f49', text: '#ffffff', accent: '#a5f3fc' } },
+  { id: 'midnight-fire', name: 'Midnight Fire', template: 'sidebar', themeId: 'dark', font: 'condensed', colors: { primary: '#ef4444', secondary: '#0b0b0f', text: '#ffffff', accent: '#fb923c' } },
+  { id: 'royal-gold', name: 'Royal Gold', template: 'classic', themeId: 'ipl', font: 'serif' },
+  { id: 'bold-play', name: 'Bold Play', template: 'bar', themeId: 'dark', font: 'condensed', scale: 1.25 },
+];
+
+/** Applies a preset on top of the current settings; branding, sponsor, language and shown blocks are kept. */
+export const applyPreset = (cfg: OverlayConfig, p: OverlayPreset): OverlayConfig => ({
+  ...cfg,
+  template: p.template,
+  themeId: p.themeId,
+  colors: p.colors ?? null,
+  font: p.font,
+  scale: p.scale ?? 1,
+  position: p.position ?? 'bottom',
+});

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { statKey, isWicketResult, nameOf } from './formulas';
+import { dismissalText } from './view';
+import { detectExtraEvents } from './eventDetect';
 
 /**
  * Detects "an event just happened" purely by diffing successive snapshots
@@ -27,6 +29,7 @@ export function useMatchEvents(match) {
   const prevMilestoneTsRef = useRef(0);
   const prevOversRef = useRef(0);
   const prevStatusRef = useRef(null);
+  const extraPrevRef = useRef(null);
   const timeoutRef = useRef(null);
 
   const showNext = () => {
@@ -100,11 +103,22 @@ export function useMatchEvents(match) {
           if (isWicketResult(r)) {
             const outId = last.batsmanId;
             const stats = inn.batsmanStats?.[statKey(outId)];
+            // The dismissed batter's final figures are already in the match
+            // data the instant the wicket is recorded — nothing extra is stored.
+            const bolP = match.currentInnings === 1 ? match.team2Players : match.team1Players;
+            const balls = stats?.balls ?? 0;
             enqueue('WICKET', {
               name: nameOf(batP, outId),
               dismissalType: stats?.dismissalType,
               fielderName: last.fielderName ?? stats?.fielderName,
-            });
+              runs: stats?.runs ?? 0,
+              balls,
+              fours: stats?.fours ?? 0,
+              sixes: stats?.sixes ?? 0,
+              sr: balls > 0 ? (((stats?.runs ?? 0) / balls) * 100).toFixed(1) : '0.0',
+              how: stats ? dismissalText({ ...stats, fielderName: last.fielderName ?? stats.fielderName }, bolP, (k) => k) : '',
+              fow: `${inn.runs ?? 0}-${inn.wickets ?? 0}`,
+            }, 6000);
             queuedSomething = true;
           } else if (r === '6') {
             enqueue('SIX', { name: nameOf(batP, inn.strikerId) });
@@ -118,6 +132,14 @@ export function useMatchEvents(match) {
       prevBallCountRef.current = balls.length;
     } else if (balls.length !== prevBallCountRef.current) {
       prevBallCountRef.current = balls.length;
+    }
+
+    // New batter, bowler wicket milestones, hat-trick, 50/100 partnership,
+    // free hit and final over — found by comparing with the last snapshot.
+    const extra = detectExtraEvents(extraPrevRef.current, match);
+    extraPrevRef.current = extra.next;
+    if (!firstRun) {
+      for (const e of extra.events) { enqueue(e.type, e.payload, e.ttl); queuedSomething = true; }
     }
 
     // If nothing is currently showing, start draining the queue now.

@@ -21,7 +21,7 @@ export default function Broadcast({ match, view, config, t, tournamentName, conn
         <div className="tp__scoreBlock">
           {logo && <img className="tp__logo" src={logo} alt="" />}
           <div>
-            <div className="tp__team">{view.battingTeam}</div>
+            <div className="tp__team">{view.battingTeam} <span className="tp__code">{view.battingCode}</span></div>
             <div className="tp__score">{view.runs}/{view.wickets} <small>({view.oversText})</small></div>
           </div>
         </div>
@@ -43,9 +43,12 @@ export default function Broadcast({ match, view, config, t, tournamentName, conn
           )}
           <div className="tp__info">
             <span>{t('crr')} {view.crr}</span>
+            {view.projected != null && <span>{t('projected')} {view.projected}</span>}
+            {view.toss && view.target == null && <span className="tp__toss">{view.toss.team} {t('optTo')} {view.toss.bat ? t('optBat') : t('optField')}</span>}
             {view.target != null && <span className="tp__hl">{t('need')} {view.need} · {view.ballsLeft} {t('balls')} · {t('rrr')} {view.rrr}</span>}
           </div>
         </div>
+        {safeImageUrl(view.bowlingLogo) && <img className="tp__logo" src={safeImageUrl(view.bowlingLogo)} alt="" />}
       </div>
       {event && <EventGraphic event={event} t={t} />}
     </div>

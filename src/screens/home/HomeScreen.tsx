@@ -227,10 +227,7 @@ export default function HomeScreen({ navigation }: any) {
 
           {/* News Feed (replaces the old Discover Tournaments banner).
               Tournaments are now created / joined from My Tournaments. */}
-          <NewsFeedCarousel
-            onAdd={() => navigation.navigate('NewsFeedManage', { startNew: Date.now() })}
-            onManage={() => navigation.navigate('NewsFeedManage')}
-          />
+          <NewsFeedCarousel />
 
           <TouchableOpacity style={st.featuredBtn} onPress={() => navigation.navigate('NewMatch')}>
             {/* Two overlapping tinted circles suggest a gradient without a

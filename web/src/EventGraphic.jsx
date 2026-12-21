@@ -30,14 +30,80 @@ export default function EventGraphic({ event, t = makeT('en') }) {
   }
 
   if (type === 'WICKET') {
+    const hasFigures = payload.runs != null && payload.balls != null;
     return (
-      <div key={key} className="ov__event ov__event--wicket">
+      <div key={key} className="ov__event ov__event--wicket ov__event--long">
         <div className="ov__eventTitle">{t('wicket')}!</div>
         <div className="ov__eventName">{payload.name} — {t('out')}</div>
-        {payload.dismissalType && (
-          <div className="ov__eventSub">{DISMISSAL_LABELS[payload.dismissalType] ? t(payload.dismissalType) : payload.dismissalType}</div>
+        {hasFigures && (
+          <div className="ov__eventStat">
+            <b>{payload.runs}</b> ({payload.balls})
+            <span>4s {payload.fours} · 6s {payload.sixes} · {t('srH')} {payload.sr}</span>
+          </div>
         )}
-        {payload.fielderName && <div className="ov__eventSub">{t('by')} {payload.fielderName}</div>}
+        {payload.how ? (
+          <div className="ov__eventSub">{payload.how}</div>
+        ) : (
+          <>
+            {payload.dismissalType && (
+              <div className="ov__eventSub">{DISMISSAL_LABELS[payload.dismissalType] ? t(payload.dismissalType) : payload.dismissalType}</div>
+            )}
+            {payload.fielderName && <div className="ov__eventSub">{t('by')} {payload.fielderName}</div>}
+          </>
+        )}
+        {payload.fow && <div className="ov__eventSub ov__eventFow">{t('fow')} {payload.fow}</div>}
+      </div>
+    );
+  }
+
+  if (type === 'NEW_BATTER') {
+    return (
+      <div key={key} className="ov__event ov__event--newbat">
+        <div className="ov__eventTitle">{t('newBatter')}</div>
+        <div className="ov__eventName">{payload.name}</div>
+        <div className="ov__eventSub">{payload.score}</div>
+      </div>
+    );
+  }
+
+  if (type === 'BOWLER_MILESTONE') {
+    return (
+      <div key={key} className="ov__event ov__event--bowler">
+        <div className="ov__eventTitle">{payload.wickets >= 5 ? t('fiveFor') : `${payload.wickets} ${t('wicketsWord')}`}</div>
+        <div className="ov__eventName">{payload.name}</div>
+        <div className="ov__eventStat"><b>{payload.figures}</b></div>
+      </div>
+    );
+  }
+
+  if (type === 'HAT_TRICK') {
+    return (
+      <div key={key} className="ov__event ov__event--hattrick ov__event--long">
+        <div className="ov__eventTitle">{t('hatTrick')}</div>
+        <div className="ov__eventName">{payload.name}</div>
+      </div>
+    );
+  }
+
+  if (type === 'PARTNERSHIP') {
+    return (
+      <div key={key} className="ov__event ov__event--partnership">
+        <div className="ov__eventTitle">{payload.runs} · {t('partnership')}</div>
+        <div className="ov__eventName">{payload.names}</div>
+        <div className="ov__eventSub">{payload.runs} ({payload.balls})</div>
+      </div>
+    );
+  }
+
+  if (type === 'FREE_HIT') {
+    return <div key={key} className="ov__event ov__event--tag"><div className="ov__eventTitle">{t('freeHit')}</div></div>;
+  }
+
+  if (type === 'FINAL_OVER') {
+    return (
+      <div key={key} className="ov__event ov__event--tag">
+        <div className="ov__eventTitle">{t('finalOver')}</div>
+        {payload.need != null && <div className="ov__eventSub">{t('need')} {payload.need} · {payload.balls} {t('balls')}</div>}
       </div>
     );
   }

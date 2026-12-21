@@ -24,7 +24,8 @@ export default function Sidebar({ match, view, config, t, tournamentName, connec
             <div className="tp__score tp__score--xl">{view.runs}/{view.wickets} <small>({view.oversText})</small></div>
           </div>
         </div>
-        <div className="tp__info"><span>{t('crr')} {view.crr}</span></div>
+        <div className="tp__info"><span>{t('crr')} {view.crr}</span>{view.projected != null && <span>{t('projected')} {view.projected}</span>}</div>
+        {view.toss && view.target == null && <div className="tp__small">{view.toss.team} {t('optTo')} {view.toss.bat ? t('optBat') : t('optField')}</div>}
         {view.target != null && (
           <div className="tp__chase">{t('target')} {view.target} · {t('need')} {view.need} {t('toWin')}<br />{view.ballsLeft} {t('balls')} · {t('rrr')} {view.rrr}</div>
         )}

@@ -3,12 +3,16 @@
 // change on the phone updates a running stream without a new link.
 // None of this touches match data — it only decides how it is drawn.
 
+import { BAR_STYLES } from './variants';
+
 export const TEMPLATES = [
   { id: 'classic', name: 'Classic', kind: 'detailed', desc: 'Score box with batters, bowler, partnership and wickets' },
   { id: 'bar', name: 'Bar', kind: 'compact', desc: 'One slim bar across the screen' },
   { id: 'broadcast', name: 'Broadcast', kind: 'detailed', desc: 'TV-style lower third with this-over balls' },
   { id: 'minimal', name: 'Minimal', kind: 'compact', desc: 'Small score pill in the corner' },
   { id: 'sidebar', name: 'Sidebar', kind: 'detailed', desc: 'Tall panel on the left with full match info' },
+  // 19 single-bar designs (see variants.js)
+  ...BAR_STYLES.map((b) => ({ id: b.id, name: b.name, kind: 'bar', desc: 'Single wide bar' })),
 ];
 
 export const FONTS = {
@@ -23,7 +27,7 @@ export const DEFAULT_CONFIG = {
   themeId: 'classic',
   colors: null, // optional { primary, secondary, text, accent } overriding the theme
   font: 'sans',
-  scale: 1, // 0.7 - 1.6
+  scale: 1, // 0.7 - 3 (Normal = 1)
   position: 'bottom', // 'bottom' | 'top' (bar, broadcast, minimal)
   show: { batsmen: true, bowler: true, partnership: true, fow: true, recent: true, logo: true, sponsor: true, tournament: true },
   brand: { tournamentName: '', tournamentLogo: '' },
@@ -40,7 +44,7 @@ export const mergeConfig = (saved) => {
   for (const k of ['template', 'themeId', 'font', 'position', 'lang']) if (typeof saved[k] === 'string') out[k] = saved[k];
   if (!TEMPLATES.some((t) => t.id === out.template)) out.template = 'classic';
   if (!FONTS[out.font]) out.font = 'sans';
-  if (typeof saved.scale === 'number' && saved.scale > 0) out.scale = Math.min(1.6, Math.max(0.7, saved.scale));
+  if (typeof saved.scale === 'number' && saved.scale > 0) out.scale = Math.min(3, Math.max(0.7, saved.scale));
   if (isObj(saved.colors)) out.colors = saved.colors;
   if (isObj(saved.show)) for (const k of Object.keys(out.show)) if (typeof saved.show[k] === 'boolean') out.show[k] = saved.show[k];
   if (isObj(saved.brand)) out.brand = { ...out.brand, ...saved.brand };

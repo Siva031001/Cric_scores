@@ -73,7 +73,18 @@ export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers
   ${match.summaryText ? `<p class="extras">${esc(match.summaryText).replace(/\n/g, '<br/>')}</p>` : ''}
 </body></html>`;
 
-export const createScorecardPdf = async (matchId: string, match: any, helpers: Helpers): Promise<string> => {
+/** Builds a safe file name (letters, digits, dash, underscore). */
+export const pdfFileName = (match: any, matchId: string) =>
+  `Scorecard_${`${match?.team1}-vs-${match?.team2}-${matchId}`.replace(/[^a-z0-9-]+/gi, '_')}`;
+
+/** The base64 PDF as a data link the share sheet accepts (no file path involved). */
+export const pdfDataUrl = (base64: string) => `data:application/pdf;base64,${base64}`;
+
+// Returns the PDF as base64 text. It deliberately does NOT hand back a file
+// path: the share library can only open files from its own cache / Downloads
+// folders, and a path from the PDF library's folder made it crash on Android
+// ("Uri.getScheme() on a null object reference"). Sharing the contents avoids that.
+export const createScorecardPdf = async (matchId: string, match: any, helpers: Helpers): Promise<{ base64: string; fileName: string }> => {
   // Loaded lazily so a missing native module surfaces as a clear error here
   // rather than crashing the whole screen at import time.
   let RNHTMLtoPDF: any;
@@ -82,12 +93,12 @@ export const createScorecardPdf = async (matchId: string, match: any, helpers: H
   } catch {
     throw new Error('PDF support is not installed in this build. Please update the app.');
   }
-  const safe = `${match.team1}-vs-${match.team2}-${matchId}`.replace(/[^a-z0-9-]+/gi, '_');
+  const fileName = pdfFileName(match, matchId);
   const res = await RNHTMLtoPDF.convert({
     html: buildScorecardHtml(matchId, match, helpers),
-    fileName: `Scorecard_${safe}`,
-    directory: 'Documents',
+    fileName,
+    base64: true,
   });
-  if (!res?.filePath) throw new Error('The PDF file could not be created.');
-  return res.filePath;
+  if (!res?.base64) throw new Error('The PDF file could not be created.');
+  return { base64: res.base64, fileName };
 };

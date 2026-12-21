@@ -12,7 +12,7 @@ import {
 import { getTheme } from './theme';
 import { makeT } from './i18n';
 import { FONTS, DEFAULT_CONFIG } from './config';
-import { ballLabel, ballClass } from './view';
+import { buildView, ballLabel, ballClass } from './view';
 import { useMatchEvents } from './useMatchEvents';
 import EventGraphic from './EventGraphic';
 import './Overlay.css';
@@ -67,6 +67,33 @@ export default function Overlay({
     '--ov-scale': config.scale ?? 1,
   };
 
+  const v = buildView(match); // this-over balls and projected score (shared with the other templates)
+  const recent = v?.recent ?? [];
+  const projected = v?.projected ?? null;
+
+  const scoreBar = (
+    <div className="ov__scoreBar">
+      <div className="ov__teamScore">
+        {battingLogo && <img className="ov__teamLogo" src={battingLogo} alt="" />}
+        <span className="ov__teamName">{battingTeamName}</span>
+        <span className="ov__score">{inn.runs ?? 0}/{inn.wickets ?? 0}</span>
+        <span className="ov__overs">({getOversString(inn.overs, inn.balls)})</span>
+      </div>
+      <div className="ov__meta">
+        <span>{t('crr')} {getRunRate(inn.runs, inn.overs, inn.balls)}</span>
+        {target == null && projected != null && <span>{t('projected')} {projected}</span>}
+        {target != null && (
+          <>
+            <span className="ov__accent">{t('target')} {target}</span>
+            <span className="ov__accent">{t('need')} {Math.max(0, target - (inn.runs ?? 0))}</span>
+            <span>{t('balls')} {ballsRemaining(match.totalOvers, inn.overs, inn.balls)}</span>
+            <span className="ov__accent">{t('rrr')} {getRequiredRunRate(target, inn.runs, match.totalOvers, inn.overs, inn.balls)}</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className={`ov ov--${layout} ov--${config.position ?? 'bottom'}`} style={vars}>
       {connectionLost && <div className="ov__connLost">{t('reconnecting')}</div>}
@@ -78,59 +105,48 @@ export default function Overlay({
         </div>
       )}
 
-      <div className="ov__scoreBar">
-        <div className="ov__teamScore">
-          {battingLogo && <img className="ov__teamLogo" src={battingLogo} alt="" />}
-          <span className="ov__teamName">{battingTeamName}</span>
-          <span className="ov__score">{inn.runs ?? 0}/{inn.wickets ?? 0}</span>
-          <span className="ov__overs">({getOversString(inn.overs, inn.balls)})</span>
-        </div>
-        <div className="ov__meta">
-          <span>{t('crr')} {getRunRate(inn.runs, inn.overs, inn.balls)}</span>
-          {target != null && (
-            <>
-              <span className="ov__accent">{t('target')} {target}</span>
-              <span className="ov__accent">{t('need')} {Math.max(0, target - (inn.runs ?? 0))}</span>
-              <span>{t('balls')} {ballsRemaining(match.totalOvers, inn.overs, inn.balls)}</span>
-              <span className="ov__accent">{t('rrr')} {getRequiredRunRate(target, inn.runs, match.totalOvers, inn.overs, inn.balls)}</span>
-            </>
-          )}
-        </div>
-      </div>
-
-      {layout === 'full' && (
+      {layout === 'full' ? (
         <>
-          {show('batsmen') && (
-            <div className="ov__batsmen">
-              <div className="ov__batterRow">
-                <span className="ov__strikeDot">▶</span>
-                <span className="ov__batterName">{nameOf(batP, inn.strikerId)}</span>
-                <span className="ov__batterFigs">{ss?.runs ?? 0} ({ss?.balls ?? 0})</span>
+          {/* One tight column (no gaps): partnership, this-over balls, batters, bowler, score. */}
+          <div className="ov__stack">
+            {show('partnership') && partnership.balls > 0 && (
+              <div className="ov__partnership">
+                {partnership.approximate ? '~' : ''}
+                {nameOf(batP, inn.strikerId)} &amp; {nameOf(batP, inn.nonStrikerId)}: {partnership.runs} ({partnership.balls})
               </div>
-              <div className="ov__batterRow ov__batterRow--sub">
-                <span className="ov__strikeDot" />
-                <span className="ov__batterName">{nameOf(batP, inn.nonStrikerId)}</span>
-                <span className="ov__batterFigs">{ns?.runs ?? 0} ({ns?.balls ?? 0})</span>
+            )}
+
+            {show('recent') && recent.length > 0 && (
+              <div className="ov__recent">{recent.map((r, i) => <span key={i} className={`ov__ball ${ballClass(r)}`}>{ballLabel(r)}</span>)}</div>
+            )}
+
+            {show('batsmen') && (
+              <div className="ov__batsmen">
+                <div className="ov__batterRow">
+                  <span className="ov__strikeDot">▶</span>
+                  <span className="ov__batterName">{nameOf(batP, inn.strikerId)}</span>
+                  <span className="ov__batterFigs">{ss?.runs ?? 0} ({ss?.balls ?? 0})</span>
+                </div>
+                <div className="ov__batterRow ov__batterRow--sub">
+                  <span className="ov__strikeDot" />
+                  <span className="ov__batterName">{nameOf(batP, inn.nonStrikerId)}</span>
+                  <span className="ov__batterFigs">{ns?.runs ?? 0} ({ns?.balls ?? 0})</span>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {show('bowler') && (
-            <div className="ov__bowler">
-              <span className="ov__bowlerName">{nameOf(bolP, inn.currentBowlerId)}</span>
-              <span className="ov__bowlerFigs">
-                {bws?.overs ?? 0}.{bws?.balls ?? 0}-{bws?.maidens ?? 0}-{bws?.runs ?? 0}-{bws?.wickets ?? 0}
-              </span>
-              <span className="ov__bowlerEco">{t('eco')} {getEconomyRate(bws?.runs ?? 0, bws?.overs ?? 0, bws?.balls ?? 0)}</span>
-            </div>
-          )}
+            {show('bowler') && (
+              <div className="ov__bowler">
+                <span className="ov__bowlerName">{nameOf(bolP, inn.currentBowlerId)}</span>
+                <span className="ov__bowlerFigs">
+                  {bws?.overs ?? 0}.{bws?.balls ?? 0}-{bws?.maidens ?? 0}-{bws?.runs ?? 0}-{bws?.wickets ?? 0}
+                </span>
+                <span className="ov__bowlerEco">{t('eco')} {getEconomyRate(bws?.runs ?? 0, bws?.overs ?? 0, bws?.balls ?? 0)}</span>
+              </div>
+            )}
 
-          {show('partnership') && partnership.balls > 0 && (
-            <div className="ov__partnership">
-              {partnership.approximate ? '~' : ''}
-              {nameOf(batP, inn.strikerId)} &amp; {nameOf(batP, inn.nonStrikerId)}: {partnership.runs} ({partnership.balls})
-            </div>
-          )}
+            {scoreBar}
+          </div>
 
           {show('fow') && fow.length > 0 && (
             <div className="ov__fow">
@@ -150,14 +166,7 @@ export default function Overlay({
             </div>
           )}
         </>
-      )}
-
-      {show('recent') && layout === 'full' && (() => {
-        const recent = (inn.ballHistory ?? []).filter((b) => b && b.type !== 'NEW_BATSMAN' && typeof b.result === 'string').slice(-6).map((b) => b.result);
-        return recent.length > 0 ? (
-          <div className="ov__recent">{recent.map((r, i) => <span key={i} className={`ov__ball ${ballClass(r)}`}>{ballLabel(r)}</span>)}</div>
-        ) : null;
-      })()}
+      ) : scoreBar}
 
       {event && <EventGraphic event={event} t={t} />}
     </div>

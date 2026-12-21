@@ -83,3 +83,6 @@ web/dist/
 deploylog.txt
 # Stale local `tree` snapshot from a dev machine (leaks a personal path/username).
 src_structure.txt
+web/gallery.html
+firebase-debug.log
+.firebase/

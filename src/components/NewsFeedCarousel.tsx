@@ -8,8 +8,9 @@ const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.1);
 
 // Home-screen News Feed. Posters are drawn with resizeMode "contain" inside a
 // dark card, so a poster of ANY shape is shown whole — never stretched and
-// never cropped. Tapping a poster opens it full screen.
-export default function NewsFeedCarousel({ onAdd, onManage }: { onAdd: () => void; onManage: () => void }) {
+// never cropped. Tapping a poster opens it full screen. Adding and managing
+// posters is done from Settings → News Feed Posters, not from the dashboard.
+export default function NewsFeedCarousel() {
   const [posts, setPosts] = useState<NewsPost[]>([]);
   const [open, setOpen] = useState<NewsPost | null>(null);
 
@@ -19,17 +20,13 @@ export default function NewsFeedCarousel({ onAdd, onManage }: { onAdd: () => voi
     <View style={s.wrap}>
       <View style={s.headRow}>
         <Text style={s.title}>News Feed</Text>
-        <View style={s.headBtns}>
-          <TouchableOpacity onPress={onManage}><Text style={s.link}>Manage</Text></TouchableOpacity>
-          <TouchableOpacity style={s.addBtn} onPress={onAdd}><Text style={s.addTxt}>+ Poster</Text></TouchableOpacity>
-        </View>
       </View>
 
       {posts.length === 0 ? (
-        <TouchableOpacity style={s.empty} onPress={onAdd} activeOpacity={0.8}>
+        <View style={s.empty}>
           <Text style={s.emptyTitle}>No news yet</Text>
-          <Text style={s.emptySub}>Tap to share the first poster or announcement</Text>
-        </TouchableOpacity>
+          <Text style={s.emptySub}>Posters and announcements will appear here</Text>
+        </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.scroll} snapToInterval={CARD_WIDTH + 12} decelerationRate="fast">
           {posts.map((p) => (
@@ -56,10 +53,6 @@ const s = StyleSheet.create({
   wrap: { marginBottom: SPACING.lg },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.sm },
   title: { ...TYPE.h2, color: COLORS.text },
-  headBtns: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
-  link: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
-  addBtn: { backgroundColor: COLORS.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.round },
-  addTxt: { ...TYPE.button, fontSize: 12, color: COLORS.onPrimary },
   scroll: { gap: 12, paddingRight: SPACING.lg },
   card: { width: CARD_WIDTH, backgroundColor: COLORS.card, borderRadius: RADIUS.lg, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.borderSoft, ...SHADOW.md },
   img: { width: '100%', height: CARD_HEIGHT, backgroundColor: '#000' },

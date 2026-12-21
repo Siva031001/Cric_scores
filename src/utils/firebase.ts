@@ -1945,14 +1945,18 @@ const makeOverlayToken = (): string => {
   return out;
 };
 
-export const buildOverlayUrl = (token: string) => `${OVERLAY_BASE_URL}/?t=${encodeURIComponent(token)}`;
+export type OverlayView = 'ticker' | 'batting' | 'bowling' | 'summary';
+const viewParam = (view?: OverlayView) => (view && view !== 'ticker' ? `&view=${view}` : '');
+
+/** The permanent link. view: 'ticker' (default) or a full card: 'batting' | 'bowling' | 'summary'. */
+export const buildOverlayUrl = (token: string, view?: OverlayView) => `${OVERLAY_BASE_URL}/?t=${encodeURIComponent(token)}${viewParam(view)}`;
 
 /** Compact, URL-safe copy of the settings for the live preview (no saving needed). */
-export const buildOverlayPreviewUrl = (matchId: string, config: any) => {
+export const buildOverlayPreviewUrl = (matchId: string, config: any, view?: OverlayView) => {
   const CryptoJS = require('crypto-js');
   const b64 = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(config)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${OVERLAY_BASE_URL}/?m=${encodeURIComponent(matchId)}&preview=1&cfg=${b64}`;
+  return `${OVERLAY_BASE_URL}/?m=${encodeURIComponent(matchId)}&preview=1&cfg=${b64}${viewParam(view)}`;
 };
 
 export const getOverlayForMatch = async (matchId: string): Promise<OverlayRecord | null> => {

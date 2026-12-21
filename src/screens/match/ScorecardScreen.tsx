@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity
 import { subscribeToMatch, updateMatch, calculateManOfMatch, calculateManOfMatchCandidates, saveManOfMatch, generateMatchSummary, canManageMatch, getPlayerPublicProfiles } from "../../utils/firebase";
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import { getOversString, getRunRate, statKey } from "../../utils/cricketLogic";
-import { createScorecardPdf } from "../../utils/scorecardPdf";
+import { createScorecardPdf, pdfDataUrl } from "../../utils/scorecardPdf";
 import { COLORS, RADIUS, SPACING, SHADOW, TYPE } from "../../constants/theme";
 import Header from "../../components/Header";
 import AdInterstitial from "../../components/AdInterstitial";
@@ -109,11 +109,12 @@ const goBackSafe = () => {
     if (!match) return;
     setGeneratingPdf(true);
     try {
-      const path = await createScorecardPdf(matchId, match, { nameFor, formatDismissal });
+      const { base64, fileName } = await createScorecardPdf(matchId, match, { nameFor, formatDismissal });
       const ShareSheet = require('react-native-share').default;
       await ShareSheet.open({
-        url: path.startsWith('file://') ? path : 'file://' + path,
+        url: pdfDataUrl(base64),
         type: 'application/pdf',
+        filename: fileName,
         title: `Scorecard: ${match.team1} vs ${match.team2}`,
         failOnCancel: false,
       });

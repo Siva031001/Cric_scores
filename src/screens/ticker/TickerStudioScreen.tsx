@@ -6,12 +6,12 @@ import { COLORS, RADIUS, SPACING, TYPE } from '../../constants/theme';
 import Header from '../../components/Header';
 import { STREAM_THEMES } from '../../utils/streamThemes';
 import {
-  DEFAULT_OVERLAY_CONFIG, OverlayConfig, TEMPLATE_OPTIONS, FONT_OPTIONS, SIZE_OPTIONS, LANGUAGE_OPTIONS,
-  SHOW_OPTIONS, BROADCAST_SOFTWARE, isHexColor,
+  DEFAULT_OVERLAY_CONFIG, OverlayConfig, TEMPLATE_OPTIONS, BAR_STYLE_OPTIONS, FONT_OPTIONS, SIZE_OPTIONS, LANGUAGE_OPTIONS,
+  SHOW_OPTIONS, BROADCAST_SOFTWARE, isHexColor, OVERLAY_PRESETS, applyPreset,
 } from '../../utils/overlayConfig';
 import {
   getMyHomepageMatches, getCurrentUser, subscribeToMatch, getOverlayForMatch, saveOverlay, setOverlayActive,
-  buildOverlayUrl, buildOverlayPreviewUrl, uploadLocalImageToStorage, OverlayRecord,
+  buildOverlayUrl, buildOverlayPreviewUrl, uploadLocalImageToStorage, OverlayRecord, OverlayView,
 } from '../../utils/firebase';
 
 // Live Score Ticker Studio: pick a match -> pick a template -> customise ->
@@ -29,6 +29,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   const [openSw, setOpenSw] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
+  const [previewView, setPreviewView] = useState<OverlayView>('ticker');
   const uid = getCurrentUser()?.uid;
 
   // Step 1 — which match? (only matches this user scores)
@@ -65,9 +66,9 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   }, [config]);
   useEffect(() => {
     if (!matchId) return;
-    const h = setTimeout(() => setPreviewUrl(buildOverlayPreviewUrl(matchId, previewConfig)), 450);
+    const h = setTimeout(() => setPreviewUrl(buildOverlayPreviewUrl(matchId, previewConfig, previewView)), 450);
     return () => clearTimeout(h);
-  }, [matchId, previewConfig]);
+  }, [matchId, previewConfig, previewView]);
 
   const pickImage = (field: 'tournamentLogo' | 'sponsorLogo') => {
     launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 600, maxHeight: 600 }, async (res) => {
@@ -99,7 +100,12 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   };
 
   const url = record ? buildOverlayUrl(record.token) : '';
-  const shareUrl = () => Share.share({ message: url }).catch(() => {});
+  const VIEWS: Array<{ id: OverlayView; label: string; hint: string }> = [
+    { id: 'ticker', label: 'Score ticker', hint: 'Live score, batters, bowler. Keep it on all the time.' },
+    { id: 'batting', label: 'Batsman scorecard', hint: 'Full batting card with how each batter got out. Show it between overs or at a break.' },
+    { id: 'bowling', label: 'Bowler scorecard', hint: 'Full bowling figures (overs, maidens, runs, wickets, economy).' },
+    { id: 'summary', label: 'Match summary', hint: 'Both scores, top performers, result and player of the match.' },
+  ];
 
   // ── Step 1 screen: choose a match ──
   if (!matchId) {
@@ -149,8 +155,13 @@ export default function TickerStudioScreen({ navigation, route }: any) {
               onError={() => {}} scrollEnabled={false} />
           ) : null}
         </View>
+        <View style={s.wrapRow}>{VIEWS.map((v) => chip(v.label, previewView === v.id, () => setPreviewView(v.id), v.id))}</View>
         <Text style={s.note}>This is how it looks on top of your video. It shows once the match has its first two batters and a bowler. Needs the overlay site to be online.</Text>
         <TouchableOpacity onPress={() => setPreviewKey((k) => k + 1)}><Text style={s.link}>Reload preview</Text></TouchableOpacity>
+
+        <Text style={s.h}>Quick styles</Text>
+        <Text style={s.note}>Tap one to set the template, colours and font in one go. You can still change anything below.</Text>
+        <View style={s.wrapRow}>{OVERLAY_PRESETS.map((p) => chip(p.name, false, () => { setConfig((c) => applyPreset(c, p)); setDirty(true); }, p.id))}</View>
 
         {/* 2. Templates */}
         <Text style={s.h}>1. Template</Text>
@@ -161,6 +172,17 @@ export default function TickerStudioScreen({ navigation, route }: any) {
             <Text style={s.kind}>{t.kind === 'compact' ? 'COMPACT' : 'DETAILED'}</Text>
           </TouchableOpacity>
         ))}
+
+        <Text style={s.h}>Bar designs ({BAR_STYLE_OPTIONS.length})</Text>
+        <Text style={s.note}>One wide bar with the score, batters, target, bowler and this-over balls. Each design has its own colours and shape. Set your own colours below to change them.</Text>
+        <View style={s.wrapRow}>
+          {BAR_STYLE_OPTIONS.map((b) => (
+            <TouchableOpacity key={b.id} style={[s.barChip, config.template === b.id && s.barChipOn]} onPress={() => update({ template: b.id, colors: null })}>
+              <View style={s.swatchRow}><View style={[s.swatchDot, { backgroundColor: b.swatch[0] }]} /><View style={[s.swatchDot, { backgroundColor: b.swatch[1] }]} /></View>
+              <Text style={[s.chipTxt, config.template === b.id && s.chipTxtOn]}>{b.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
         {/* 3. Customise */}
         <Text style={s.h}>2. Colours</Text>
@@ -182,7 +204,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
         <View style={s.wrapRow}>{FONT_OPTIONS.map((f) => chip(f.name, config.font === f.id, () => update({ font: f.id }), f.id))}</View>
         <View style={s.wrapRow}>{SIZE_OPTIONS.map((z) => chip(z.label, config.scale === z.value, () => update({ scale: z.value }), z.label))}</View>
         <View style={s.wrapRow}>{chip('Bottom of screen', config.position === 'bottom', () => update({ position: 'bottom' }))}{chip('Top of screen', config.position === 'top', () => update({ position: 'top' }))}</View>
-        <Text style={s.note}>Bottom / top applies to Bar, Broadcast and Minimal.</Text>
+        <Text style={s.note}>Bottom / top applies to Bar, Broadcast, Minimal and all bar designs. Size: pick Huge, Giant or Max for small screens or to fill more of the picture.</Text>
 
         <Text style={s.h}>4. What to show</Text>
         {SHOW_OPTIONS.map((o) => (
@@ -216,13 +238,23 @@ export default function TickerStudioScreen({ navigation, route }: any) {
         </TouchableOpacity>
         {record ? (
           <View style={s.linkBox}>
-            <Text selectable style={s.url}>{url}</Text>
+            {VIEWS.map((v) => {
+              const u = buildOverlayUrl(record.token, v.id);
+              return (
+                <View key={v.id} style={s.viewBlock}>
+                  <Text style={s.tplName}>{v.label}</Text>
+                  <Text style={s.note}>{v.hint}</Text>
+                  <Text selectable style={s.url}>{u}</Text>
+                  <TouchableOpacity style={s.smallBtn} onPress={() => Share.share({ message: u }).catch(() => {})}><Text style={s.smallBtnTxt}>Copy / Share this link</Text></TouchableOpacity>
+                </View>
+              );
+            })}
             <View style={s.wrapRow}>
-              <TouchableOpacity style={s.smallBtn} onPress={shareUrl}><Text style={s.smallBtnTxt}>Copy / Share link</Text></TouchableOpacity>
               <TouchableOpacity style={s.smallBtn} onPress={async () => { try { await setOverlayActive(record.token, !record.active); setRecord({ ...record, active: !record.active }); } catch (e: any) { Alert.alert('Error', e?.message); } }}>
-                <Text style={s.smallBtnTxt}>{record.active ? 'Switch overlay off' : 'Switch overlay on'}</Text>
+                <Text style={s.smallBtnTxt}>{record.active ? 'Switch all overlays off' : 'Switch all overlays on'}</Text>
               </TouchableOpacity>
             </View>
+            <Text style={s.note}>In OBS, add each link as its own Browser source (1920 x 1080). Use the eye icon in OBS to show or hide a card when you want it on screen. Batsman and bowler cards follow the current innings.</Text>
             <Text style={s.note}>This link stays the same for the whole match. Saved changes appear on your stream by themselves — no refresh, no new link. The overlay only shows scores; it cannot change them. Anyone with the link can see it, so share it only with your streaming setup.</Text>
           </View>
         ) : null}
@@ -262,6 +294,10 @@ const s = StyleSheet.create({
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, alignItems: 'center' },
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: RADIUS.round, backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border },
   chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  barChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: RADIUS.round, backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border },
+  barChipOn: { borderColor: COLORS.primary, borderWidth: 2 },
+  swatchRow: { flexDirection: 'row' },
+  swatchDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,.4)', marginRight: -4 },
   chipTxt: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
   chipTxtOn: { color: COLORS.onPrimary, fontWeight: '700' },
   colorRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
@@ -277,6 +313,7 @@ const s = StyleSheet.create({
   primaryTxt: { ...TYPE.button, fontSize: 15, color: COLORS.onPrimary },
   linkBox: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, gap: SPACING.sm, borderWidth: 1, borderColor: COLORS.border },
   url: { ...TYPE.body, fontSize: 12, color: COLORS.primaryLight },
+  viewBlock: { gap: 4, paddingBottom: SPACING.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
   swHead: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
   step: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, paddingVertical: 3, paddingLeft: SPACING.sm },
 });

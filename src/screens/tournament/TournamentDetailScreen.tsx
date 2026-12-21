@@ -456,9 +456,9 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                     {match.status === "scheduled" && canManage && (
                       <TouchableOpacity
                         onPress={() => { setAssignScorerPhone(match.assignedScorerPhone ?? ''); setAssignScorerMatchId(match.id); }}
-                        style={{ marginLeft: 8, justifyContent: "center" }}
+                        style={{ marginLeft: 8, justifyContent: "center", flexShrink: 1 }}
                       >
-                        <Text style={{ color: COLORS.blue, fontSize: 12, fontWeight: "bold" }}>
+                        <Text style={{ color: COLORS.blue, fontSize: 12, fontWeight: "bold" }} numberOfLines={1}>
                           {match.assignedScorerPhone ? `Scorer: ${match.assignedScorerPhone}` : 'Assign Scorer'}
                         </Text>
                       </TouchableOpacity>
@@ -693,6 +693,13 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                   </View>
                   {m.status === "completed" && !!m.winner && <Text style={styles.poolMatchResult}>{m.winner}</Text>}
                   {m.date ? <Text style={styles.matchMetaText}>{m.date}</Text> : null}
+                  {m.status === "completed" && m.matchId && (
+                    <View style={styles.poolMatchActions}>
+                      <TouchableOpacity style={[styles.startBtn, styles.viewBtn]} onPress={() => navigation.navigate("Scorecard", { matchId: m.matchId })}>
+                        <Text style={styles.startBtnText}>Scorecard</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                   {(m.status === "scheduled" || m.status === "live") && (
                     <View style={styles.poolMatchActions}>
                       {m.status === "scheduled" && canManage && (
@@ -815,7 +822,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                 <View style={[styles.statusBadge, f.status === "live" && styles.statusLive, f.status === "completed" && styles.statusDone]}>
                   <Text style={styles.statusText}>{f.status === "completed" ? "Done" : f.status === "live" ? "Live" : "Scheduled"}</Text>
                 </View>
-                <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, flexShrink: 1, justifyContent: "flex-end" }}>
                   {f.status === "scheduled" && canManage && (
                     <TouchableOpacity onPress={() => { setAssignScorerPhone(f.assignedScorerPhone ?? ''); setAssignScorerMatchId(f.id); }} style={{ justifyContent: "center" }}>
                       <Text style={{ color: COLORS.blue, fontSize: 12, fontWeight: "bold" }}>
@@ -1514,7 +1521,7 @@ const styles = StyleSheet.create({
   matchTeams: { ...TYPE.h2, color: COLORS.text, marginBottom: SPACING.sm },
   matchMeta: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginBottom: SPACING.sm },
   matchMetaText: { ...TYPE.caption, color: COLORS.textSecondary },
-  matchFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: SPACING.sm, paddingTop: SPACING.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.borderSoft },
+  matchFooter: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: SPACING.sm, rowGap: SPACING.sm, paddingTop: SPACING.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.borderSoft },
   statusBadge: { backgroundColor: COLORS.card2, paddingHorizontal: 11, paddingVertical: 5, borderRadius: RADIUS.round, borderWidth: 1, borderColor: COLORS.border },
   statusLive: { backgroundColor: COLORS.live + "22", borderColor: COLORS.live + "55" },
   statusDone: { backgroundColor: COLORS.success + "22", borderColor: COLORS.success + "55" },

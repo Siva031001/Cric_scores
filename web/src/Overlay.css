@@ -141,7 +141,7 @@
 }
 
 /* Size slider from the app's Ticker Studio (1 = normal). */
-.ov > * { zoom: var(--ov-scale, 1); }
+.ov > * { zoom: calc(var(--ov-scale, 1) * 1.5); }
 
 /* Place the compact bar at the top instead of the bottom. */
 .ov--top.ov--bar .ov__scoreBar { top: 16px; bottom: auto; }
@@ -151,3 +151,43 @@
 .ov--full .ov__partnership { bottom: 200px; }
 .ov__ball { min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border-radius: 11px; background: var(--ov-secondary); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
 .ov__ball.four { background: #2563eb; } .ov__ball.six { background: #16a34a; } .ov__ball.wkt { background: #dc2626; } .ov__ball.ext { background: #d97706; }
+
+/* ── Classic: one tight column, bigger type, no empty gaps ── */
+.ov__stack { position: absolute; left: 16px; bottom: 16px; width: 560px; display: flex; flex-direction: column; gap: 6px; }
+.ov--full .ov__stack .ov__scoreBar,
+.ov--full .ov__stack .ov__batsmen,
+.ov--full .ov__stack .ov__bowler,
+.ov--full .ov__stack .ov__partnership { position: static; min-width: 0; width: auto; box-sizing: border-box; }
+.ov--full .ov__stack .ov__scoreBar { padding: 12px 18px; }
+.ov--full .ov__teamScore { flex-wrap: nowrap; }
+.ov--full .ov__teamName { font-size: 17px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov--full .ov__score { font-size: 44px; line-height: 1; }
+.ov--full .ov__overs { font-size: 19px; }
+.ov--full .ov__meta { font-size: 16px; gap: 14px; margin-top: 6px; }
+.ov--full .ov__batsmen { padding: 10px 18px; }
+.ov--full .ov__batterRow { font-size: 19px; }
+.ov--full .ov__bowler { padding: 10px 18px; font-size: 18px; }
+.ov--full .ov__bowlerName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; }
+.ov--full .ov__partnership { padding: 7px 18px; font-size: 15px; }
+.ov--full .ov__recent { position: static; flex-wrap: wrap; gap: 6px; }
+.ov--full .ov__ball { min-width: 30px; height: 30px; border-radius: 15px; font-size: 15px; }
+.ov--bar .ov__scoreBar { padding: 10px 22px; gap: 24px; }
+.ov--bar .ov__score { font-size: 38px; }
+.ov--bar .ov__teamName { font-size: 17px; } .ov--bar .ov__overs { font-size: 19px; } .ov--bar .ov__meta { font-size: 16px; }
+
+/* Wicket pop-up: the batter's final figures */
+.ov__eventStat { margin-top: 10px; font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+.ov__eventStat b { color: var(--ov-accent); }
+.ov__eventStat span { display: block; font-size: 17px; font-weight: 700; opacity: .9; margin-top: 6px; letter-spacing: .03em; }
+.ov__eventFow { margin-top: 6px; font-weight: 800; letter-spacing: .06em; opacity: .75; }
+.ov__event--wicket { min-width: 360px; }
+
+/* Longer pop-ups fade out right as they are removed (see ttl in eventDetect.js / useMatchEvents.js) */
+.ov__event--long { animation: ov-event-pop 0.35s ease-out, ov-event-fade 0.4s ease-in 5.6s forwards; }
+.ov__event--bowler, .ov__event--newbat, .ov__event--partnership { animation: ov-event-pop 0.35s ease-out, ov-event-fade 0.4s ease-in 4.6s forwards; }
+/* Small banner tags (free hit, final over): near the top, not over the action */
+.ov__event--tag { top: 14%; padding: 10px 34px; border-radius: 999px; animation: ov-event-pop 0.35s ease-out, ov-event-fade 0.4s ease-in 3.1s forwards; }
+.ov__event--tag .ov__eventTitle { font-size: 30px; }
+.ov__event--hattrick .ov__eventTitle { font-size: 52px; color: #f59e0b; }
+.ov__event--bowler .ov__eventTitle { color: #60a5fa; }
+.ov__event--partnership .ov__eventTitle, .ov__event--newbat .ov__eventTitle { font-size: 30px; }

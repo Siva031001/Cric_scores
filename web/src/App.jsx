@@ -28,6 +28,8 @@ function readQueryParams() {
     matchId: (p.get('m') || p.get('matchId') || '').trim(),
     cfg: p.get('cfg') ? decodeCfg(p.get('cfg')) : null,
     lang: p.get('lang') || null,
+    view: ['batting', 'bowling', 'summary'].includes(p.get('view')) ? p.get('view') : 'ticker',
+    inn: p.get('inn') === '1' ? 1 : p.get('inn') === '2' ? 2 : null,
     legacy: {
       template: p.get('layout') === 'bar' ? 'bar' : 'classic',
       themeId: p.get('theme') || 'classic',
@@ -43,7 +45,7 @@ const Note = ({ children }) => (
 
 export default function App() {
   const [params] = useState(readQueryParams);
-  const { token, cfg, lang, legacy } = params;
+  const { token, cfg, lang, legacy, view, inn } = params;
   const [record, setRecord] = useState(null); // overlays/<token>
   const [recordStatus, setRecordStatus] = useState(token ? 'loading' : 'none');
   const [match, setMatch] = useState(null);
@@ -139,6 +141,8 @@ export default function App() {
       match={shown}
       config={config}
       tournamentName={tournamentName}
+      view={view}
+      inn={inn}
       connectionLost={status === 'disconnected' || (everConnectedRef.current && !connected)}
     />
   );
