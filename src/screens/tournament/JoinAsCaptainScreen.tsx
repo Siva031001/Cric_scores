@@ -26,7 +26,7 @@ export default function JoinAsCaptainScreen({ navigation }: any) {
       const preview = await getTournamentPreview(result.tournamentId);
       navigation.navigate('TournamentInvitePreview', {
         preview,
-        inviteResult: result,
+        inviteResult: { ...result, inviteCode: trimmed },
       });
     } catch (e: any) {
       Alert.alert('Error', e?.message ?? 'Could not verify invite code');

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { onValue, ref, get } from 'firebase/database';
+import { onValue, ref } from 'firebase/database';
 import { db, ensureSignedIn } from './firebase';
 import Ticker from './Ticker';
 import { mergeConfig, DEFAULT_CONFIG } from './config';
+import { sampleFor } from './sample';
 
 // URL forms:
 //   ?t=<token>            permanent link made in the app's Ticker Studio. The
@@ -27,6 +28,8 @@ function readQueryParams() {
     token: (p.get('t') || '').trim(),
     matchId: (p.get('m') || p.get('matchId') || '').trim(),
     cfg: p.get('cfg') ? decodeCfg(p.get('cfg')) : null,
+    preview: p.get('preview') === '1',
+    sample: p.get('sample') || '',
     lang: p.get('lang') || null,
     view: ['batting', 'bowling', 'summary'].includes(p.get('view')) ? p.get('view') : 'ticker',
     inn: p.get('inn') === '1' ? 1 : p.get('inn') === '2' ? 2 : null,
@@ -45,22 +48,33 @@ const Note = ({ children }) => (
 
 export default function App() {
   const [params] = useState(readQueryParams);
-  const { token, cfg, lang, legacy, view, inn } = params;
-  const [record, setRecord] = useState(null); // overlays/<token>
-  const [recordStatus, setRecordStatus] = useState(token ? 'loading' : 'none');
-  const [match, setMatch] = useState(null);
-  const [status, setStatus] = useState('connecting');
-  const [tournamentName, setTournamentName] = useState('');
+  const { token, cfg, lang, legacy, view, inn, preview, sample } = params;
+
+  // FREE PREVIEW: sample data only. No sign-in, no database, nothing real is read,
+  // so it is available before (and after) buying a plan.
+  if (preview) {
+    const config = mergeConfig(lang ? { ...(cfg ?? DEFAULT_CONFIG), lang } : cfg ?? DEFAULT_CONFIG);
+    return <Ticker match={sampleFor(sample)} config={config} tournamentName="" view={view} inn={inn} connectionLost={false} />;
+  }
+  // The old "?m=<match id>" links read the scorer's raw match for free. They are retired:
+  // production overlays now need a plan, and come from the app as "?t=<token>".
+  if (!token) {
+    return <Note>Open Live Stream → Live Score Broadcast in the app to get your overlay link.</Note>;
+  }
+  return <ProductionOverlay token={token} cfg={cfg} lang={lang} legacy={legacy} view={view} inn={inn} />;
+}
+
+// PRODUCTION: reads only overlayFeed/<token>, which the server keeps filled while
+// the owner has a valid plan for the match, and removes the moment it ends.
+function ProductionOverlay({ token, cfg, lang, legacy, view, inn }) {
+  const [record, setRecord] = useState(null); // overlays/<token>: look + on/off
+  const [recordStatus, setRecordStatus] = useState('loading');
+  const [feed, setFeed] = useState(null);
+  const [feedStatus, setFeedStatus] = useState('connecting'); // connecting | ok | locked | disconnected
   const [connected, setConnected] = useState(true);
   const everConnectedRef = useRef(false);
-  // Firebase's listener survives brief network blips and replays the last
-  // value on reconnect; if it genuinely errors out we keep the last good
-  // snapshot on screen rather than blanking to zeros.
-  const lastGoodMatch = useRef(null);
   const [authed, setAuthed] = useState(false);
   const [authFailed, setAuthFailed] = useState(false);
-
-  const matchId = (token ? record?.matchId : params.matchId) || '';
 
   useEffect(() => {
     let alive = true;
@@ -73,8 +87,7 @@ export default function App() {
     return () => { alive = false; };
   }, []);
 
-  // `.info/connected` is the documented way to see real connection state;
-  // a per-path error callback only fires for permanent errors.
+  // `.info/connected` is the documented way to see the real connection state.
   useEffect(() => {
     if (!authed) return;
     return onValue(ref(db, '.info/connected'), (snap) => {
@@ -84,66 +97,51 @@ export default function App() {
     });
   }, [authed]);
 
-  // The token record: which match + how it should look. Live, so the owner
-  // can change template / colours / language during the stream.
   useEffect(() => {
-    if (!token || !authed) return;
+    if (!authed) return;
     return onValue(
       ref(db, 'overlays/' + token),
-      (snap) => {
-        const v = snap.val();
-        setRecord(v);
-        setRecordStatus(v ? 'ok' : 'missing');
-      },
+      (snap) => { const v = snap.val(); setRecord(v); setRecordStatus(v ? 'ok' : 'missing'); },
       () => setRecordStatus('missing')
     );
   }, [token, authed]);
 
   useEffect(() => {
-    if (!matchId || !authed) return;
+    if (!authed) return;
     return onValue(
-      ref(db, 'matches/' + matchId),
+      ref(db, 'overlayFeed/' + token),
       (snap) => {
-        const val = snap.val();
-        if (val) { lastGoodMatch.current = val; setMatch(val); setStatus('ok'); }
-        else setStatus('not-found');
+        const v = snap.val();
+        // An empty feed means the server ended access (plan over, refunded, match
+        // finished, link off). Show nothing — never the last score.
+        if (v) { setFeed(v); setFeedStatus('ok'); } else { setFeed(null); setFeedStatus('locked'); }
       },
-      () => setStatus('disconnected')
+      // A read error is a connection problem: keep the last good score on screen.
+      () => setFeedStatus((cur) => (cur === 'ok' ? 'disconnected' : 'locked'))
     );
-  }, [matchId, authed]);
+  }, [token, authed]);
 
-  // Tournament name: one-time read — it doesn't change mid-match.
-  useEffect(() => {
-    if (!match?.tournamentId || !authed) return;
-    get(ref(db, 'tournaments/' + match.tournamentId + '/name')).then((s) => setTournamentName(s.val() || '')).catch(() => {});
-  }, [match?.tournamentId, authed]);
+  const lastGood = useRef(null);
+  if (feed) lastGood.current = feed;
 
-  if (!token && !params.matchId) {
-    return <Note>Add ?t=&lt;overlay token&gt; to this URL. Create one in the app: Settings → Live Score Ticker.</Note>;
-  }
-  if (token && recordStatus === 'missing') return <Note>Overlay link not found.</Note>;
-  if (token && record?.active === false) return null; // owner switched this overlay off
+  if (recordStatus === 'missing') return <Note>Overlay link not found.</Note>;
+  if (record?.active === false) return null; // owner switched this overlay off
   if (!authed) return authFailed ? <Note>Connecting…</Note> : null;
-  if ((token && recordStatus === 'loading') || (status === 'connecting' && !match)) {
-    // Nothing while connecting — a spinner would end up on the broadcast.
-    return null;
-  }
-  if (status === 'not-found') return <Note>Match "{matchId}" not found.</Note>;
-
-  const shown = lastGoodMatch.current ?? match;
+  if (recordStatus === 'loading' || feedStatus === 'connecting') return null; // nothing on the broadcast while connecting
+  if (feedStatus === 'locked') return null; // no plan / ended: the graphic simply is not drawn
+  const shown = feed ?? (feedStatus === 'disconnected' ? lastGood.current : null);
   if (!shown) return null;
 
-  const base = cfg ?? (token ? record?.config : legacy) ?? DEFAULT_CONFIG;
+  const base = cfg ?? record?.config ?? legacy ?? DEFAULT_CONFIG;
   const config = mergeConfig(lang ? { ...base, lang } : base);
-
   return (
     <Ticker
       match={shown}
       config={config}
-      tournamentName={tournamentName}
+      tournamentName={shown.tournamentName || ''}
       view={view}
       inn={inn}
-      connectionLost={status === 'disconnected' || (everConnectedRef.current && !connected)}
+      connectionLost={feedStatus === 'disconnected' || (everConnectedRef.current && !connected)}
     />
   );
 }

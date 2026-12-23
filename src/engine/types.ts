@@ -373,6 +373,12 @@ export interface InningsState {
    * at the correct crease.
    */
   awaitingBatsmanSlot: CreaseSlot | null;
+  /**
+   * The batter whose wicket or retirement last opened a slot. A retired-hurt batter may
+   * only come back when SOMEONE ELSE has just left (a wicket falls or another batter
+   * retires), so RETURN_TO_BAT checks this.
+   */
+  lastVacatedBy?: number | null;
   /** True once an over completes, until a BOWLER_CHANGE is recorded. */
   awaitingBowler: boolean;
 }

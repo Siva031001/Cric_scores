@@ -7,7 +7,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { deriveEvent, ScoringAction, __resetDeriveCounter, MAX_RUNS_PER_DELIVERY } from '../derive';
-import { reduceInnings, statKey } from '../reduce';
+import { reduceInningsVerbose, reduceInnings, statKey } from '../reduce';
 import { resolveRules } from '../profiles';
 import { CompetitionRules, EngineError, InningsSetup, MatchEvent } from '../types';
 
@@ -332,12 +332,12 @@ describe('retirement', () => {
     expect(state.bowlerStats[statKey(20)].wickets).toBe(0);
   });
 
-  it('lets a retired hurt batter come back and keep their score', () => {
+  it('lets a retired hurt batter come back after another batter is out, keeping their score', () => {
     const { state } = play([
       { type: 'RUNS', runs: 4, boundary: 4 },
       { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
       { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
-      { type: 'RUNS', runs: 1 },
+      { type: 'WICKET', dismissal: 'BOWLED', playerOutId: 2 },
       { type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' },
       { type: 'RUNS', runs: 2 },
     ]);
@@ -345,7 +345,39 @@ describe('retirement', () => {
     expect(bs.retired).toBeNull();
     expect(bs.isOut).toBe(false);
     expect(bs.runs).toBe(6); // 4 before, 2 after
-    expect(state.wickets).toBe(0);
+    expect(state.wickets).toBe(1); // only the batter who was bowled
+  });
+
+  it('lets a retired hurt batter come back when ANOTHER batter retires', () => {
+    const { state } = play([
+      { type: 'RUNS', runs: 1 },
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+      { type: 'RETIREMENT', playerId: 2, retirementType: 'RETIRED_HURT' },
+      { type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' },
+    ]);
+    expect(state.batsmanStats[statKey(0)].retired).toBeNull();
+    expect(state.strikerId).toBe(0);
+  });
+
+  it('refuses a return with no wicket or other retirement in between', () => {
+    const { state, events } = play([
+      { type: 'RUNS', runs: 4, boundary: 4 },
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+      { type: 'RETURN_TO_BAT', playerId: 0, slot: 'nonStriker' },
+    ]);
+    expect(state.batsmanStats[statKey(0)].retired).toBe('RETIRED_HURT');
+    expect(state.nonStrikerId).toBe(1);
+    expect(reduceInningsVerbose(events, setup, rules).warnings.some((w) => /only after a wicket/.test(w.message))).toBe(true);
+  });
+
+  it('a batter cannot come back on the strength of their OWN retirement', () => {
+    const { state } = play([
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' },
+    ]);
+    expect(state.batsmanStats[statKey(0)].retired).toBe('RETIRED_HURT');
   });
 
   it('retired out counts as a wicket with no bowler credit', () => {

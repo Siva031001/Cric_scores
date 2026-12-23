@@ -35,3 +35,6 @@ Then check `OVERLAY_BASE_URL` in `src/utils/firebase.ts` matches the hosted addr
 - Not tested against each streaming program from this repo; test with a real stream before a match.
 - Overlay links are unguessable but not secret; on devices without a secure random source the token falls back to a weaker generator.
 - Only the match's CURRENT scorer can change an existing overlay (rules check `scorerId`).
+
+## Update: plans and the production link
+The production overlay link (`?t=<token>`) and live data now need a paid plan, checked on the server. The free preview uses sample data only. The old `?m=<match id>` links are retired. See `docs/BROADCAST_PAYMENTS.md`.

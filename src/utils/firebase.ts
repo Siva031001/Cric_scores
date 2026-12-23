@@ -1930,21 +1930,6 @@ export interface OverlayRecord {
   updatedAt: number;
 }
 
-// Hard to guess: 24 random characters from a 54-letter alphabet. Uses the
-// device's secure random source when it exists; React Native does not always
-// provide one, and then this falls back to Math.random(), which is weaker. The
-// link only exposes live score data, but treat it as "unlisted", not "secret".
-const makeOverlayToken = (): string => {
-  const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = new Uint8Array(24);
-  const c: any = (globalThis as any).crypto;
-  if (c?.getRandomValues) c.getRandomValues(bytes);
-  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  let out = '';
-  for (let i = 0; i < bytes.length; i++) out += chars[bytes[i] % chars.length];
-  return out;
-};
-
 export type OverlayView = 'ticker' | 'batting' | 'bowling' | 'summary';
 const viewParam = (view?: OverlayView) => (view && view !== 'ticker' ? `&view=${view}` : '');
 
@@ -1952,11 +1937,15 @@ const viewParam = (view?: OverlayView) => (view && view !== 'ticker' ? `&view=${
 export const buildOverlayUrl = (token: string, view?: OverlayView) => `${OVERLAY_BASE_URL}/?t=${encodeURIComponent(token)}${viewParam(view)}`;
 
 /** Compact, URL-safe copy of the settings for the live preview (no saving needed). */
-export const buildOverlayPreviewUrl = (matchId: string, config: any, view?: OverlayView) => {
+/**
+ * Free preview link: uses SAMPLE match data, no match and no sign-in, so it works before
+ * buying a plan. `sample` is 'chase' to show a second-innings chase.
+ */
+export const buildOverlayPreviewUrl = (config: any, view?: OverlayView, sample?: 'chase' | '') => {
   const CryptoJS = require('crypto-js');
   const b64 = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(config)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${OVERLAY_BASE_URL}/?m=${encodeURIComponent(matchId)}&preview=1&cfg=${b64}${viewParam(view)}`;
+  return `${OVERLAY_BASE_URL}/?preview=1&cfg=${b64}${viewParam(view)}${sample === 'chase' ? '&sample=chase' : ''}`;
 };
 
 export const getOverlayForMatch = async (matchId: string): Promise<OverlayRecord | null> => {
@@ -1966,22 +1955,15 @@ export const getOverlayForMatch = async (matchId: string): Promise<OverlayRecord
   return rec ?? null;
 };
 
-/** Creates the match's link the first time; afterwards only updates its look (same URL). */
-export const saveOverlay = async (matchId: string, config: any, existing?: OverlayRecord | null): Promise<OverlayRecord> => {
-  const user = getCurrentUser();
-  if (!user) throw new Error('Not authenticated');
-  const now = Date.now();
-  const token = existing?.token ?? makeOverlayToken();
-  const rec: OverlayRecord = {
-    token, matchId, ownerUid: existing?.ownerUid ?? user.uid, active: existing?.active ?? true,
-    config, createdAt: existing?.createdAt ?? now, updatedAt: now,
-  };
-  const updates: Record<string, any> = { [`overlays/${token}`]: rec };
-  if (!existing) updates[`overlaysByMatch/${matchId}`] = { token, ownerUid: user.uid };
-  await database().ref().update(updates);
-  return rec;
+/**
+ * Saves the look of an existing production link. The link itself is made by the server
+ * (createBroadcastLink) only for a match with a valid plan; the phone can change the look
+ * and switch the link on or off, nothing else.
+ */
+export const saveOverlayConfig = async (token: string, config: any) => {
+  await database().ref(`overlays/${token}/config`).set(config);
 };
 
 export const setOverlayActive = async (token: string, active: boolean) => {
-  await database().ref(`overlays/${token}`).update({ active, updatedAt: Date.now() });
+  await database().ref(`overlays/${token}/active`).set(active);
 };

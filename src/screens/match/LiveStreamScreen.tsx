@@ -24,13 +24,24 @@ export default function LiveStreamScreen({ navigation }: any) {
         </View>
 
         <View style={s.optionsBox}>
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("NewMatch")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.primary + "33"}, SHADOW.glow(COLORS.primary)]}>
-              <Text style={[s.optIconTxt, {color: COLORS.primary, fontSize: 22}]}>+</Text>
+          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("TickerStudio")}>
+            <View style={[s.optIcon, {backgroundColor: COLORS.yellow + "33"}, SHADOW.glow(COLORS.yellow)]}>
+              <Text style={[s.optIconTxt, {color: COLORS.yellow}]}>LB</Text>
             </View>
             <View style={s.optInfo}>
-              <Text style={s.optTitle}>Go Live — Start Match</Text>
-              <Text style={s.optSub}>Create a new match and score ball by ball. Others can follow live using your Match ID.</Text>
+              <Text style={s.optTitle}>Live Score Broadcast</Text>
+              <Text style={s.optSub}>Score graphics and overlays for OBS, vMix and other streaming software. Free preview before you buy.</Text>
+            </View>
+            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("MyPurchases")}>
+            <View style={[s.optIcon, {backgroundColor: COLORS.primary + "33"}, SHADOW.glow(COLORS.primary)]}>
+              <Text style={[s.optIconTxt, {color: COLORS.primary}]}>MP</Text>
+            </View>
+            <View style={s.optInfo}>
+              <Text style={s.optTitle}>My Purchases</Text>
+              <Text style={s.optSub}>Your active plan, payment history, receipts and refunds.</Text>
             </View>
             <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
           </TouchableOpacity>
@@ -46,17 +57,6 @@ export default function LiveStreamScreen({ navigation }: any) {
             <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={s.optionCard} onPress={() => Alert.alert("Share Match Score", "During a live match, tap the Share button on the Scoring screen to share the live score via WhatsApp, SMS or any app.")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.orange + "33"}, SHADOW.glow(COLORS.orange)]}>
-              <Text style={[s.optIconTxt, {color: COLORS.orange}]}>SH</Text>
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>Share Live Score</Text>
-              <Text style={s.optSub}>While scoring, tap Share to send live scores via WhatsApp or other apps.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
-
           {/* NEW: My Live Streams — organizer's stream history/status view */}
           <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("MyLiveStreams")}>
             <View style={[s.optIcon, {backgroundColor: COLORS.purple + "33"}, SHADOW.glow(COLORS.purple)]}>
@@ -68,24 +68,12 @@ export default function LiveStreamScreen({ navigation }: any) {
             </View>
             <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
           </TouchableOpacity>
-
-          {/* NEW: Streaming Plans — pricing page, Coming Soon */}
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("StreamingPlans")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.teal + "33"}, SHADOW.glow(COLORS.teal)]}>
-              <Text style={[s.optIconTxt, {color: COLORS.teal}]}>💎</Text>
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>Streaming Plans</Text>
-              <Text style={s.optSub}>Unlock more live matches and premium score themes.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
         </View>
 
         <View style={s.howBox}>
           <Text style={s.howTitle}>How to Go Live</Text>
           {[
-            { step: "1", text: "Tap Go Live — Start Match above" },
+            { step: "1", text: "Tap Start New Match on the Home screen" },
             { step: "2", text: "Select teams, overs, toss" },
             { step: "3", text: "Choose opening batsmen and bowler" },
             { step: "4", text: "Start scoring — your match goes live instantly" },

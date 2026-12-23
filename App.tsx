@@ -23,13 +23,17 @@ import HistoryScreen from "./src/screens/match/HistoryScreen";
 import LiveViewScreen from "./src/screens/match/LiveViewScreen";
 import LiveStreamScreen from "./src/screens/match/LiveStreamScreen";
 import MyLiveStreamsScreen from "./src/screens/match/MyLiveStreamsScreen";
-import StreamingPlansScreen from "./src/screens/match/StreamingPlansScreen";
 import PublicMatchScreen from "./src/screens/match/PublicMatchScreen";
 import ProfileScreen from "./src/screens/settings/ProfileScreen";
 import ProfileEditScreen from "./src/screens/settings/ProfileEditScreen";
 import SettingsScreen from "./src/screens/settings/SettingsScreen";
 import NewsFeedManageScreen from "./src/screens/newsfeed/NewsFeedManageScreen";
 import TickerStudioScreen from "./src/screens/ticker/TickerStudioScreen";
+import CaptainSquadScreen from "./src/screens/tournament/CaptainSquadScreen";
+import { initAds } from "./src/ads/AdService";
+import BroadcastPlansScreen from "./src/screens/broadcast/BroadcastPlansScreen";
+import MyPurchasesScreen from "./src/screens/broadcast/MyPurchasesScreen";
+import PaymentDetailScreen from "./src/screens/broadcast/PaymentDetailScreen";
 import MatchHighlightsScreen from "./src/screens/ticker/MatchHighlightsScreen";
 import MyTournamentScreen from "./src/screens/tournament/MyTournamentScreen";
 import TournamentDetailScreen from "./src/screens/tournament/TournamentDetailScreen";
@@ -91,6 +95,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [resumeMatchId, setResumeMatchId] = useState<string | null>(null);
+
+  // Ads start only after sign-in (never on the login / OTP screens): Remote Config, then the consent
+  // form where the law needs one, then the ad SDK. Until all that says yes, no ad is requested.
+  useEffect(() => { if (!loading && user) initAds(); }, [loading, user]);
 
   useEffect(() => {
   const timer = setTimeout(async () => {
@@ -206,7 +214,6 @@ export default function App() {
         <Stack.Screen name="LiveView"         component={LiveViewScreen} />
         <Stack.Screen name="LiveStream"       component={LiveStreamScreen} />
         <Stack.Screen name="MyLiveStreams"    component={MyLiveStreamsScreen} />
-        <Stack.Screen name="StreamingPlans"   component={StreamingPlansScreen} />
         <Stack.Screen name="StreamingDashboard" component={StreamingDashboardScreen} />
         <Stack.Screen name="ThemeSelector" component={ThemeSelectorScreen} />
         <Stack.Screen name="CameraMode"    component={CameraModeScreen} />
@@ -230,6 +237,9 @@ export default function App() {
         <Stack.Screen name="Settings"         component={SettingsScreen} />
         <Stack.Screen name="NewsFeedManage"   component={NewsFeedManageScreen} />
         <Stack.Screen name="TickerStudio"     component={TickerStudioScreen} />
+        <Stack.Screen name="BroadcastPlans"   component={BroadcastPlansScreen} />
+        <Stack.Screen name="MyPurchases"      component={MyPurchasesScreen} />
+        <Stack.Screen name="PaymentDetail"    component={PaymentDetailScreen} />
         <Stack.Screen name="MatchHighlights"  component={MatchHighlightsScreen} />
 
         {/* -- Tournament -- */}
@@ -239,6 +249,7 @@ export default function App() {
         <Stack.Screen name="TournamentLeaderboard" component={TournamentLeaderboardScreen} />
         <Stack.Screen name="JoinAsCaptain" component={JoinAsCaptainScreen} />
         <Stack.Screen name="TournamentInvitePreview" component={TournamentInvitePreviewScreen} />
+        <Stack.Screen name="CaptainSquad" component={CaptainSquadScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -10,13 +10,14 @@ import {
   SHOW_OPTIONS, BROADCAST_SOFTWARE, isHexColor, OVERLAY_PRESETS, applyPreset,
 } from '../../utils/overlayConfig';
 import {
-  getMyHomepageMatches, getCurrentUser, subscribeToMatch, getOverlayForMatch, saveOverlay, setOverlayActive,
+  getMyHomepageMatches, getCurrentUser, subscribeToMatch, getOverlayForMatch, saveOverlayConfig, setOverlayActive,
   buildOverlayUrl, buildOverlayPreviewUrl, uploadLocalImageToStorage, OverlayRecord, OverlayView,
 } from '../../utils/firebase';
+import { createBroadcastLink } from '../../utils/broadcast';
 
-// Live Score Ticker Studio: pick a match -> pick a template -> customise ->
-// preview -> generate ONE permanent link and paste it into OBS / vMix / etc.
-// Only the match's scorer can open this (checked here and by database rules).
+// Live Score Broadcast. Everything here is FREE: all templates, designs, fonts, colours,
+// customisation and the preview (which uses SAMPLE data). Only the production overlay link
+// (and live data delivery) needs a paid plan, and the server checks that, not this screen.
 export default function TickerStudioScreen({ navigation, route }: any) {
   const [matchId, setMatchId] = useState<string | null>(route?.params?.matchId ?? null);
   const [match, setMatch] = useState<any>(null);
@@ -30,18 +31,20 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   const [uploading, setUploading] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
   const [previewView, setPreviewView] = useState<OverlayView>('ticker');
+  const [sampleKind, setSampleKind] = useState<'' | 'chase'>('');
+  const [locked, setLocked] = useState(false);
   const uid = getCurrentUser()?.uid;
 
   // Step 1 — which match? (only matches this user scores)
   useEffect(() => {
-    if (matchId) return;
     getMyHomepageMatches().then((all: any[]) => {
       const mine = (all ?? []).filter((m) => m.scorerId === uid && m.status !== 'completed');
       setMyMatches(mine);
     }).catch(() => setMyMatches([]));
-  }, [matchId, uid]);
+  }, [uid]);
 
   useEffect(() => {
+    setRecord(null); setLocked(false);
     if (!matchId) return;
     const unsub = subscribeToMatch(matchId, setMatch);
     getOverlayForMatch(matchId).then((rec) => {
@@ -65,10 +68,9 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     return c;
   }, [config]);
   useEffect(() => {
-    if (!matchId) return;
-    const h = setTimeout(() => setPreviewUrl(buildOverlayPreviewUrl(matchId, previewConfig, previewView)), 450);
+    const h = setTimeout(() => setPreviewUrl(buildOverlayPreviewUrl(previewConfig, previewView, sampleKind)), 450);
     return () => clearTimeout(h);
-  }, [matchId, previewConfig, previewView]);
+  }, [previewConfig, previewView, sampleKind]);
 
   const pickImage = (field: 'tournamentLogo' | 'sponsorLogo') => {
     launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 600, maxHeight: 600 }, async (res) => {
@@ -84,6 +86,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     });
   };
 
+  // Production link. The server decides: it must be YOUR match and you must hold a plan for it.
   const generate = async () => {
     if (!matchId || !isScorer) return;
     for (const k of ['primary', 'secondary', 'text', 'accent'] as const) {
@@ -92,11 +95,20 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     }
     setSaving(true);
     try {
-      const rec = await saveOverlay(matchId, previewConfig, record);
-      setRecord(rec); setDirty(false);
+      let rec = record;
+      if (!rec) {
+        await createBroadcastLink(matchId);          // server checks plan + scorer, makes the link
+        rec = await getOverlayForMatch(matchId);
+        if (!rec) throw new Error('Could not make the link. Please try again.');
+      }
+      await saveOverlayConfig(rec.token, previewConfig);
+      setRecord(rec); setDirty(false); setLocked(false);
       Alert.alert(record ? 'Saved' : 'Link ready', record ? 'Your stream updates by itself. The link is the same.' : 'Copy the link and add it to your streaming software.');
-    } catch (e: any) { Alert.alert('Could not save', e?.message ?? 'Please try again.'); }
-    finally { setSaving(false); }
+    } catch (e: any) {
+      const msg = String(e?.message ?? '');
+      if (/plan/i.test(msg)) setLocked(true); // the server said no plan covers this match
+      else Alert.alert('Could not save', msg || 'Please try again.');
+    } finally { setSaving(false); }
   };
 
   const url = record ? buildOverlayUrl(record.token) : '';
@@ -107,42 +119,13 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     { id: 'summary', label: 'Match summary', hint: 'Both scores, top performers, result and player of the match.' },
   ];
 
-  // ── Step 1 screen: choose a match ──
-  if (!matchId) {
-    return (
-      <View style={s.container}>
-        <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
-        <ScrollView contentContainerStyle={s.content}>
-          <Text style={s.lead}>Choose a match you score. You get one permanent link per match.</Text>
-          {myMatches === null ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 30 }} /> : myMatches.length === 0 ? (
-            <Text style={s.note}>No live or upcoming matches that you score. Start a match first, then come back.</Text>
-          ) : myMatches.map((m) => (
-            <TouchableOpacity key={m.id} style={s.matchRow} onPress={() => setMatchId(m.id)}>
-              <Text style={s.matchTitle}>{m.team1} vs {m.team2}</Text>
-              <Text style={s.note}>{m.status === 'live' ? 'LIVE' : 'Upcoming'} · ID {m.id}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-    );
-  }
-
-  if (match && !isScorer) {
-    return (
-      <View style={s.container}>
-        <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
-        <View style={s.content}><Text style={s.note}>Only the scorer of this match can create or change its overlay link.</Text></View>
-      </View>
-    );
-  }
-
   const chip = (label: string, on: boolean, onPress: () => void, key?: string) => (
     <TouchableOpacity key={key ?? label} style={[s.chip, on && s.chipOn]} onPress={onPress}><Text style={[s.chipTxt, on && s.chipTxtOn]}>{label}</Text></TouchableOpacity>
   );
 
   return (
     <View style={s.container}>
-      <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+      <Header title="Live Score Broadcast" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Text style={s.lead}>{match ? `${match.team1} vs ${match.team2}` : 'Loading…'}</Text>
 
@@ -156,7 +139,8 @@ export default function TickerStudioScreen({ navigation, route }: any) {
           ) : null}
         </View>
         <View style={s.wrapRow}>{VIEWS.map((v) => chip(v.label, previewView === v.id, () => setPreviewView(v.id), v.id))}</View>
-        <Text style={s.note}>This is how it looks on top of your video. It shows once the match has its first two batters and a bowler. Needs the overlay site to be online.</Text>
+        <View style={s.wrapRow}>{chip('First innings', sampleKind === '', () => setSampleKind(''))}{chip('Chase', sampleKind === 'chase', () => setSampleKind('chase'))}</View>
+        <Text style={s.note}>FREE PREVIEW. This uses sample match data, so it is free and works before you buy a plan. Every template, design, font, colour and option here is included in every plan. It needs the overlay site to be online.</Text>
         <TouchableOpacity onPress={() => setPreviewKey((k) => k + 1)}><Text style={s.link}>Reload preview</Text></TouchableOpacity>
 
         <Text style={s.h}>Quick styles</Text>
@@ -231,13 +215,44 @@ export default function TickerStudioScreen({ navigation, route }: any) {
         <View style={s.wrapRow}>{LANGUAGE_OPTIONS.map((l) => chip(l.name, config.lang === l.id, () => update({ lang: l.id }), l.id))}</View>
         <Text style={s.note}>Only labels change (like Target, Need, Wicket). Team and player names stay exactly as you typed them. The match data is not changed.</Text>
 
-        {/* 5-6. Generate + use */}
-        <Text style={s.h}>7. Your link</Text>
-        <TouchableOpacity style={[s.primary, saving && { opacity: 0.6 }]} disabled={saving || !isScorer} onPress={generate}>
-          {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{record ? (dirty ? 'Save changes' : 'Saved') : 'Generate link'}</Text>}
-        </TouchableOpacity>
+        {/* Production link: needs a match you score and a plan. Checked on the server. */}
+        <Text style={s.h}>7. Production overlay link</Text>
+        <Text style={s.note}>Choose the match you score. The link carries live data, so it needs a plan. You can try everything above for free.</Text>
+        {myMatches === null ? <ActivityIndicator color={COLORS.primary} /> : myMatches.length === 0 ? (
+          <Text style={s.note}>No live or upcoming matches that you score yet. Start a match first.</Text>
+        ) : (
+          <View style={s.wrapRow}>
+            {myMatches.map((m) => chip(`${m.team1} vs ${m.team2}`, matchId === m.id, () => setMatchId(m.id), m.id))}
+          </View>
+        )}
+
+        {matchId && !isScorer && match ? <Text style={[s.note, { color: COLORS.red }]}>Only the scorer of this match can make its link.</Text> : null}
+
+        {matchId && isScorer ? (
+          <>
+            <TouchableOpacity style={[s.primary, saving && { opacity: 0.6 }]} disabled={saving} onPress={generate}>
+              {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{record ? (dirty ? 'Save changes' : 'Saved') : 'Get production link'}</Text>}
+            </TouchableOpacity>
+            {!record && !locked ? (
+              <View style={s.lockedBox}>
+                <Text style={s.tplName}>Copy Overlay URL — locked</Text>
+                <Text style={s.note}>The link and live data for your stream are unlocked after a plan is bought and verified.</Text>
+              </View>
+            ) : null}
+            {locked ? (
+              <View style={s.lockedBox}>
+                <Text style={s.tplName}>A plan is needed for this match</Text>
+                <Text style={s.note}>All graphics, fonts, styles and overlays are included in every plan.</Text>
+                <TouchableOpacity style={s.primary} onPress={() => navigation.navigate('BroadcastPlans', { matchId })}>
+                  <Text style={s.primaryTxt}>View Plans & Unlock</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </>
+        ) : null}
         {record ? (
           <View style={s.linkBox}>
+            <Text style={[s.note, { color: COLORS.primary }]}>Access active for this match</Text>
             {VIEWS.map((v) => {
               const u = buildOverlayUrl(record.token, v.id);
               return (
@@ -253,9 +268,9 @@ export default function TickerStudioScreen({ navigation, route }: any) {
               <TouchableOpacity style={s.smallBtn} onPress={async () => { try { await setOverlayActive(record.token, !record.active); setRecord({ ...record, active: !record.active }); } catch (e: any) { Alert.alert('Error', e?.message); } }}>
                 <Text style={s.smallBtnTxt}>{record.active ? 'Switch all overlays off' : 'Switch all overlays on'}</Text>
               </TouchableOpacity>
+              <TouchableOpacity style={s.smallBtn} onPress={() => navigation.navigate('MyPurchases')}><Text style={s.smallBtnTxt}>My Purchases</Text></TouchableOpacity>
             </View>
-            <Text style={s.note}>In OBS, add each link as its own Browser source (1920 x 1080). Use the eye icon in OBS to show or hide a card when you want it on screen. Batsman and bowler cards follow the current innings.</Text>
-            <Text style={s.note}>This link stays the same for the whole match. Saved changes appear on your stream by themselves — no refresh, no new link. The overlay only shows scores; it cannot change them. Anyone with the link can see it, so share it only with your streaming setup.</Text>
+            <Text style={s.note}>In OBS, add each link as its own Browser source (1920 x 1080). Use the eye icon in OBS to show or hide a card. Batsman and bowler cards follow the current innings. This link stays the same for the whole match, and your saved look changes appear on the stream by themselves. Treat the link like a password: anyone who has it can show your score while your plan is active.</Text>
           </View>
         ) : null}
 
@@ -311,6 +326,7 @@ const s = StyleSheet.create({
   smallBtnTxt: { ...TYPE.body, fontSize: 13, fontWeight: '700', color: COLORS.text },
   primary: { backgroundColor: COLORS.primary, paddingVertical: 14, borderRadius: RADIUS.md, alignItems: 'center' },
   primaryTxt: { ...TYPE.button, fontSize: 15, color: COLORS.onPrimary },
+  lockedBox: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, gap: SPACING.sm, borderWidth: 1, borderColor: COLORS.border, borderStyle: 'dashed' },
   linkBox: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, gap: SPACING.sm, borderWidth: 1, borderColor: COLORS.border },
   url: { ...TYPE.body, fontSize: 12, color: COLORS.primaryLight },
   viewBlock: { gap: 4, paddingBottom: SPACING.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },

@@ -19,7 +19,7 @@ export interface Highlight {
 
 const WEIGHT: Record<HighlightKind, number> = { RESULT: 100, HUNDRED: 90, HAT_TRICK: 85, FIFTY: 70, WICKET: 60, SIX: 50, BIG_OVER: 45, FOUR: 30 };
 
-const isWicketToken = (r: string) => r === 'W' || r === 'W(RO)' || /^\d+W\(RO\)$/.test(r);
+export const isWicketToken = (r: string) => r === 'W' || r === 'W(RO)' || /^\d+W\(RO\)$/.test(r);
 
 /** Runs a ball added to the team total (same tokens the engine writes). */
 export const runsFromToken = (r: string): number => {

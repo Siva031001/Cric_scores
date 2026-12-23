@@ -305,6 +305,20 @@ check('pop-up: bowler 3 wickets and 5-wicket haul', evR('BOWLER_MILESTONE', { na
 check('pop-up: hat-trick, partnership, free hit, final over', evR('HAT_TRICK', { name: 'Arun' }).includes('HAT-TRICK') && evR('PARTNERSHIP', { runs: 50, balls: 30, names: 'A & B' }).includes('50 · Partnership') && evR('FREE_HIT', {}).includes('FREE HIT') && evR('FINAL_OVER', { need: 26, balls: 6 }).includes('NEED 26'));
 check('pop-up: translated in all languages', LANGUAGES.every((l) => l.id === 'en' || (evR('HAT_TRICK', { name: 'X' }, l.id) !== evR('HAT_TRICK', { name: 'X' }, 'en') && evR('FREE_HIT', {}, l.id) !== evR('FREE_HIT', {}, 'en'))));
 
+// ── Free preview: the sample match must draw EVERY template and card (no blank preview) ──
+const { SAMPLE_MATCH, SAMPLE_CHASE, sampleFor } = await server.ssrLoadModule('/src/sample.js');
+for (const t of TEMPLATES) {
+  const a = renderTicker(SAMPLE_MATCH, { template: t.id });
+  check(`preview sample: ${t.id} draws the score`, a.length > 200 && (a.includes('125/3') || a.includes('125-3')));
+  const c = renderTicker(SAMPLE_CHASE, { template: t.id });
+  check(`preview sample: ${t.id} draws a chase`, c.length > 200 && /need|NEED|target|TGT|TARGET/i.test(c));
+}
+for (const v of ['batting', 'bowling', 'summary']) {
+  const h = renderToStaticMarkup(React.createElement(Ticker, { match: SAMPLE_MATCH, config: mergeConfig({}), tournamentName: '', connectionLost: false, view: v }));
+  check(`preview sample: ${v} card draws`, h.length > 200);
+}
+check('preview sample: contains no real data', !JSON.stringify(SAMPLE_MATCH).includes('scorerId') && sampleFor('chase') === SAMPLE_CHASE && sampleFor('') === SAMPLE_MATCH);
+
 console.log();
 console.log(failures === 0 ? 'ALL RENDER TESTS PASSED' : failures + ' RENDER TEST(S) FAILED');
 await server.close();

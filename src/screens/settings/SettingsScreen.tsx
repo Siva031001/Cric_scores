@@ -1,12 +1,18 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking, Modal, TextInput } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
 import { deleteAccount } from '../../utils/firebase';
 import auth from '@react-native-firebase/auth';
 import AppIcon from '../../components/AppIcon';
+import { isDeleteConfirmed, DELETE_WORD } from '../../utils/accountDeletion';
+import { useAdState, openPrivacyOptions } from '../../ads/AdService';
 
 export default function SettingsScreen({ navigation }: any) {
+  const { privacyOptionsRequired } = useAdState();
+  const [showDelete, setShowDelete] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
       { text: 'Cancel', style: 'cancel' },
@@ -29,19 +35,18 @@ export default function SettingsScreen({ navigation }: any) {
     ]);
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert('Delete Account', 'This will permanently delete your account and all data. Are you sure?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteAccount();
-            navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-          } catch (e: any) { Alert.alert('Error', e?.message); }
-        },
-      },
-    ]);
+  // Delete Account has NO advertisement and never waits for one. The user types DELETE to confirm;
+  // the existing deletion (deleteAccount) runs unchanged.
+  const handleDeleteAccount = () => { setTyped(''); setShowDelete(true); };
+  const confirmDelete = async () => {
+    if (!isDeleteConfirmed(typed) || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      setShowDelete(false);
+      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+    } catch (e: any) { Alert.alert('Error', e?.message); }
+    finally { setDeleting(false); }
   };
 
   const SUPPORT_WHATSAPP = '9087600372';
@@ -50,7 +55,7 @@ export default function SettingsScreen({ navigation }: any) {
   const openWhatsApp = () => {
     const digits = SUPPORT_WHATSAPP.replace(/\D/g, '');
     Linking.openURL(`https://wa.me/91${digits}`).catch(() =>
-      Alert.alert('Could not open WhatsApp', `You can reach us at ${SUPPORT_WHATSAPP}`)
+      Alert.alert('Could not open WhatsApp', 'Please try again, or use Email Support.')
     );
   };
 
@@ -64,8 +69,8 @@ export default function SettingsScreen({ navigation }: any) {
     { icon: '👤', label: 'Edit Profile', sublabel: 'Name, photo, playing role', onPress: () => navigation.navigate('ProfileEdit') },
     { icon: '👥', label: 'My Teams', sublabel: 'Manage your teams', onPress: () => navigation.navigate('MyTeams') },
     { icon: '📰', label: 'News Feed Posters', sublabel: 'Add, update & manage your posters', onPress: () => navigation.navigate('NewsFeedManage') },
-    { icon: '📺', label: 'Live Score Ticker', sublabel: 'Score overlay for OBS, vMix & more', onPress: () => navigation.navigate('TickerStudio') },
     { icon: '📊', label: 'My Matches', sublabel: 'Match history & stats', onPress: () => navigation.navigate('MyMatches') },
+    ...(privacyOptionsRequired ? [{ icon: '🛡️', label: 'Privacy options', sublabel: 'Change your ad choices', onPress: openPrivacyOptions }] : []),
     { icon: '🔔', label: 'Notifications', sublabel: 'Coming soon', onPress: () => Alert.alert('Coming Soon', 'Notifications will be available soon!') },
     { icon: '🚪', label: 'Logout', sublabel: 'Sign out of your account', onPress: handleLogout, warning: true },
     { icon: '🗑️', label: 'Delete Account', sublabel: 'Permanently delete all data', onPress: handleDeleteAccount, danger: true },
@@ -108,8 +113,7 @@ export default function SettingsScreen({ navigation }: any) {
               <AppIcon emoji="💬" size={18} color={COLORS.success} />
             </View>
             <View style={styles.itemInfo}>
-              <Text style={styles.supportLabel}>WhatsApp</Text>
-              <Text style={styles.supportValue}>{SUPPORT_WHATSAPP}</Text>
+              <Text style={styles.supportLabel}>WhatsApp Support</Text>
             </View>
             <AppIcon emoji="›" size={20} color={COLORS.textMuted} />
           </TouchableOpacity>
@@ -126,6 +130,21 @@ export default function SettingsScreen({ navigation }: any) {
         </View>
         <Text style={styles.version}>Cricket Scorer v1.0.0</Text>
       </ScrollView>
+
+      <Modal visible={showDelete} transparent animationType="fade" onRequestClose={() => setShowDelete(false)}>
+        <View style={styles.delOverlay}><View style={styles.delSheet}>
+          <Text style={styles.delTitle}>Delete Account</Text>
+          <Text style={styles.delText}>This permanently deletes your account and your data. It cannot be undone.</Text>
+          <Text style={styles.delText}>Type {DELETE_WORD} to confirm.</Text>
+          <TextInput style={styles.delInput} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder={DELETE_WORD} placeholderTextColor={COLORS.textMuted} />
+          <View style={styles.delRow}>
+            <TouchableOpacity style={styles.delCancel} onPress={() => setShowDelete(false)} disabled={deleting}><Text style={styles.delCancelTxt}>Cancel</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.delGo, !isDeleteConfirmed(typed) && { opacity: 0.4 }]} onPress={confirmDelete} disabled={!isDeleteConfirmed(typed) || deleting}>
+              <Text style={styles.delGoTxt}>{deleting ? 'Deleting…' : 'Delete'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View></View>
+      </Modal>
     </View>
   );
 }
@@ -136,6 +155,16 @@ export default function SettingsScreen({ navigation }: any) {
 const ICON_TINTS = [COLORS.blue, COLORS.purple, COLORS.teal, COLORS.yellow];
 
 const styles = StyleSheet.create({
+  delOverlay: { flex: 1, backgroundColor: COLORS.scrim, justifyContent: 'center', padding: SPACING.lg },
+  delSheet: { backgroundColor: COLORS.surface3, borderRadius: RADIUS.lg, padding: SPACING.lg, gap: SPACING.sm },
+  delTitle: { ...TYPE.h2, color: COLORS.red },
+  delText: { ...TYPE.body, color: COLORS.textSecondary, fontSize: 13 },
+  delInput: { backgroundColor: COLORS.card, color: COLORS.text, padding: 12, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, ...TYPE.body, letterSpacing: 2 },
+  delRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
+  delCancel: { flex: 1, backgroundColor: COLORS.card2, paddingVertical: 13, borderRadius: RADIUS.md, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border },
+  delCancelTxt: { ...TYPE.button, fontSize: 14, color: COLORS.text },
+  delGo: { flex: 1, backgroundColor: COLORS.red, paddingVertical: 13, borderRadius: RADIUS.md, alignItems: 'center' },
+  delGoTxt: { ...TYPE.button, fontSize: 14, color: '#fff' },
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: SPACING.lg, gap: SPACING.sm + 2 },
   // Rows are now proper elevated cards with a hairline top highlight, matching

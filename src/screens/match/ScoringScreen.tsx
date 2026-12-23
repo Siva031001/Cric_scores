@@ -115,6 +115,8 @@ export default function ScoringScreen({ route, navigation }: any) {
   const [runOutAttr, setRunOutAttr] = useState<"BATTER"|"BYE"|"LEG_BYE">("BATTER");
   // Set when the run out was started from B / LB mode: the runs are already known to be byes / leg byes.
   const [presetAttr, setPresetAttr] = useState<null|"BYE"|"LEG_BYE">(null);
+  // Set when a run out is recorded from the Wide or No Ball menu (the penalty is added to the runs).
+  const [runOutIllegal, setRunOutIllegal] = useState<null|"WIDE"|"NO_BALL">(null);
   const [showOpenerSelect, setShowOpenerSelect] = useState(false);
   const [openerStep, setOpenerStep] = useState<"striker"|"nonStriker"|"bowler">("striker");
   const [opener1Id, setOpener1Id] = useState<number|null>(null);
@@ -590,7 +592,8 @@ useEffect(() => {
     setShowRunOutRuns(false);
     // Who the completed runs belong to only matters when some were run — and
     // it is already known when this started from B / LB mode.
-    if (runs > 0 && !presetAttr) setShowRunOutAttr(true);
+    // A wide's runs are always wides, so the bat-or-bye question is skipped for it.
+    if (runs > 0 && !presetAttr && runOutIllegal !== "WIDE") setShowRunOutAttr(true);
     else setShowRunOutFielder(true);
   };
 
@@ -612,12 +615,15 @@ useEffect(() => {
       fielderName,
       runsCompleted: runOutRuns,
       runAttribution: runOutAttr,
+      // From the Wide / No Ball menu: the penalty plus the runs that were completed.
+      ...(runOutIllegal ? { illegalDelivery: { type: runOutIllegal, totalRuns: 1 + runOutRuns } } : {}),
     });
     setRunOutWhoSelected(null);
     setRunOutEndSelected(null);
     setRunOutRuns(0);
     setRunOutAttr("BATTER");
     setPresetAttr(null);
+    setRunOutIllegal(null);
   };
 
   const handleCatchOrStumpFielder = (fielderName: string) => {
@@ -844,6 +850,12 @@ useEffect(() => {
   const matchCompleted = !!(match?.status === "completed");
   const ss = inn?.batsmanStats?.[statKey(inn?.strikerId)];
   const bws = inn?.bowlerStats?.[statKey(inn?.currentBowlerId)];
+  // A retired-hurt batter can come back only just after a wicket or ANOTHER batter's
+  // retirement has opened a slot (the engine enforces the same rule).
+  const returnableRetired = inn?.awaitingBatsmanSlot != null && inn?.lastVacatedBy != null
+    ? (inn?.retired ?? []).filter((r: any) => r.type === "RETIRED_HURT" && !r.returned && r.playerId !== inn.lastVacatedBy)
+    : [];
+
   // Shown after tapping B or LB: pick the runs, OR record a run out with those byes.
   const byeBanner = byeMode ? (
     <View style={s.modeBanner}>
@@ -995,7 +1007,7 @@ useEffect(() => {
       )}
 
       {/* Retired hurt batters can be brought back in. */}
-      {(inn?.retired ?? []).some((r: any) => r.type === "RETIRED_HURT" && !r.returned) && (
+      {returnableRetired.length > 0 && (
         <View style={s.modeBanner}>
           <Text style={s.modeTxt}>A retired hurt batter can return</Text>
           <TouchableOpacity onPress={() => setShowReturnToBat(true)}>
@@ -1251,7 +1263,7 @@ useEffect(() => {
         <View style={s.mOverlay}><View style={s.modal}>
           <Text style={s.mTitle}>Add Live Stream</Text>
           <Text style={{color: COLORS.textSecondary, fontSize: 13, marginBottom: 16, textAlign: "center"}}>
-            Start a YouTube Live stream first, then paste the URL here
+            Start a Live Stream first, then paste the URL here
           </Text>
           <Text style={{color: COLORS.primary, fontSize: 12, fontWeight: "bold", marginBottom: 6}}>Stream URL</Text>
           <TextInput
@@ -1449,12 +1461,12 @@ useEffect(() => {
       <Modal visible={showRunOutRuns} transparent animationType="slide">
         <View style={s.mOverlay}><View style={s.modal}>
           <Text style={s.mTitle}>{presetAttr === "LEG_BYE" ? "How many leg byes were completed?" : presetAttr === "BYE" ? "How many byes were completed?" : "How many runs were completed?"}</Text>
-          {(presetAttr ? [1, 2, 3] : [0, 1, 2, 3]).map((n) => (
+          {(presetAttr ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5]).map((n) => (
             <TouchableOpacity key={n} style={[s.endBtn, { borderColor: COLORS.yellow, marginBottom: 10 }]} onPress={() => handleRunOutRunsSelect(n)}>
               <Text style={s.endBtnTxt}>{n} run{n === 1 ? '' : 's'}</Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutRuns(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setPresetAttr(null); }}>
+          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutRuns(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setPresetAttr(null); setRunOutIllegal(null); }}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1473,7 +1485,7 @@ useEffect(() => {
               <Text style={{ color: COLORS.textSecondary, fontSize: 12, textAlign: "center" }}>{o.sub}</Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutAttr(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setRunOutRuns(0); setRunOutAttr("BATTER"); }}>
+          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutAttr(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setRunOutRuns(0); setRunOutAttr("BATTER"); setRunOutIllegal(null); }}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1489,7 +1501,7 @@ useEffect(() => {
           <TouchableOpacity style={[s.endBtn, {borderColor: COLORS.blue}]} onPress={() => handleRunOutWho("nonStriker")}>
             <Text style={{color: COLORS.blue, fontSize: 16, fontWeight: "bold", textAlign: "center"}}>{getName(batP, inn?.nonStrikerId)}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.cancelBtn, {marginTop: 12}]} onPress={() => { setShowRunOutPicker(false); setPresetAttr(null); }}>
+          <TouchableOpacity style={[s.cancelBtn, {marginTop: 12}]} onPress={() => { setShowRunOutPicker(false); setPresetAttr(null); setRunOutIllegal(null); }}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1544,6 +1556,9 @@ useEffect(() => {
           </View>
           <TextInput style={s.penInput} value={wideTotalInput} onChangeText={setWideTotalInput} keyboardType="numeric" placeholder="Total runs" placeholderTextColor={COLORS.textMuted} />
           <View style={s.mBtns}>
+            <TouchableOpacity style={[s.cancelBtn, { marginBottom: 10, borderColor: COLORS.red }]} onPress={() => { setShowWDRuns(false); setRunOutIllegal("WIDE"); setRunOutRuns(0); setRunOutWhoSelected(null); setRunOutEndSelected(null); setRunOutAttr("BATTER"); setShowRunOutPicker(true); }}>
+              <Text style={[s.cancelTxt, { color: COLORS.red }]}>Run Out on this wide</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={s.cancelBtn} onPress={() => setShowWDRuns(false)}><Text style={s.cancelTxt}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={s.confirmBtn} onPress={submitWide}><Text style={s.confirmTxt}>Add</Text></TouchableOpacity>
           </View>
@@ -1566,6 +1581,9 @@ useEffect(() => {
           </View>
           <TextInput style={s.penInput} value={nbTotalInput} onChangeText={setNbTotalInput} keyboardType="numeric" placeholder="Total runs" placeholderTextColor={COLORS.textMuted} />
           <View style={s.mBtns}>
+            <TouchableOpacity style={[s.cancelBtn, { marginBottom: 10, borderColor: COLORS.red }]} onPress={() => { setShowNBRuns(false); setRunOutIllegal("NO_BALL"); setRunOutRuns(0); setRunOutWhoSelected(null); setRunOutEndSelected(null); setRunOutAttr("BATTER"); setShowRunOutPicker(true); }}>
+              <Text style={[s.cancelTxt, { color: COLORS.red }]}>Run Out on this no ball</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={s.cancelBtn} onPress={() => setShowNBRuns(false)}><Text style={s.cancelTxt}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={s.confirmBtn} onPress={submitNoBall}><Text style={s.confirmTxt}>Next</Text></TouchableOpacity>
           </View>
@@ -1721,15 +1739,14 @@ useEffect(() => {
         <View style={s.mOverlay}><View style={s.modal}>
           <Text style={s.mTitle}>Return to Bat</Text>
           <ScrollView style={{ maxHeight: 300 }}>
-            {(inn?.retired ?? [])
-              .filter((r: any) => r.type === "RETIRED_HURT" && !r.returned)
+            {returnableRetired
               .map((r: any) => (
                 <TouchableOpacity key={r.playerId} style={s.pickerRow} onPress={() => handleReturnToBat(r.playerId)}>
                   <Text style={s.pickerName}>{getName(batP, r.playerId)}</Text>
                 </TouchableOpacity>
               ))}
-            {(inn?.retired ?? []).filter((r: any) => r.type === "RETIRED_HURT" && !r.returned).length === 0 && (
-              <Text style={{ color: COLORS.textMuted, textAlign: "center", padding: 16 }}>No retired hurt batters to bring back.</Text>
+            {returnableRetired.length === 0 && (
+              <Text style={{ color: COLORS.textMuted, textAlign: "center", padding: 16 }}>A retired hurt batter can come back only after a wicket or another batter's retirement.</Text>
             )}
           </ScrollView>
           <TouchableOpacity style={s.cancelBtn} onPress={() => setShowReturnToBat(false)}><Text style={s.cancelTxt}>Cancel</Text></TouchableOpacity>

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Alert, Modal } from "react-native";
 import { subscribeToMatch, updateMatch, calculateManOfMatch, calculateManOfMatchCandidates, saveManOfMatch, generateMatchSummary, canManageMatch, getPlayerPublicProfiles } from "../../utils/firebase";
-import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
+import { AdBanner } from "../../components/AdPlaceholder";
+import RewardOffer from "../../components/RewardOffer";
+import { useAdState, canOfferReward, rewardLedger } from "../../ads/AdService";
 import { getOversString, getRunRate, statKey } from "../../utils/cricketLogic";
 import { createScorecardPdf, pdfDataUrl } from "../../utils/scorecardPdf";
 import { COLORS, RADIUS, SPACING, SHADOW, TYPE } from "../../constants/theme";
 import Header from "../../components/Header";
-import AdInterstitial from "../../components/AdInterstitial";
 import AppIcon from "../../components/AppIcon";
 
 export default function ScorecardScreen({ route, navigation }: any) {
@@ -30,12 +31,11 @@ export default function ScorecardScreen({ route, navigation }: any) {
   const [liveNames, setLiveNames] = useState<Record<string, string>>({});
   const nameFor = (p: any): string => (p?.globalPlayerId && liveNames[p.globalPlayerId]) || p?.name || '';
   const [showAIConfirm, setShowAIConfirm] = useState(false);
-  const [showAIRewarded, setShowAIRewarded] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
   const momShownRef = React.useRef(false);
-  const [showMatchCompleteInterstitial, setShowMatchCompleteInterstitial] = useState(false);
-  const [showShareInterstitial, setShowShareInterstitial] = useState(false);
-  const interstitialShownRef = React.useRef(false);
+  const [showEnhancedOffer, setShowEnhancedOffer] = useState(false);
+  const [enhancedUnlocked, setEnhancedUnlocked] = useState(false);
+  useAdState(); // re-draw when the ad settings or consent change
   useEffect(() => {
     // If match data is being injected via props, sync it directly —
     // no independent Firebase subscription, no unmount/resubscribe races.
@@ -63,13 +63,6 @@ export default function ScorecardScreen({ route, navigation }: any) {
             setShowMOM(true);
           }
         });
-      }
-      // Interstitial fires once per screen visit, only for completed matches,
-      // and only after the MOM flow has had a chance to show first (avoid
-      // stacking two full-screen overlays).
-      if (data?.status === "completed" && !interstitialShownRef.current) {
-        interstitialShownRef.current = true;
-        setTimeout(() => setShowMatchCompleteInterstitial(true), 800);
       }
     });
     return unsub;
@@ -105,11 +98,13 @@ const goBackSafe = () => {
 
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
-  const handleShare = async () => {
-    if (!match) return;
+  // Standard sharing is always free and instant. `enhanced` adds fall of wickets, runs per over and
+  // match highlights, and is offered separately (optionally, after a rewarded ad).
+  const handleShare = async (enhanced = false) => {
+    if (!match || generatingPdf) return; // a repeated tap or callback cannot make a second file
     setGeneratingPdf(true);
     try {
-      const { base64, fileName } = await createScorecardPdf(matchId, match, { nameFor, formatDismissal });
+      const { base64, fileName } = await createScorecardPdf(matchId, match, { nameFor, formatDismissal }, enhanced);
       const ShareSheet = require('react-native-share').default;
       await ShareSheet.open({
         url: pdfDataUrl(base64),
@@ -467,16 +462,24 @@ const goBackSafe = () => {
         )}
 
         {/* Share Button */}
-        <TouchableOpacity style={[s.shareBtn, generatingPdf && { opacity: 0.6 }]} disabled={generatingPdf} onPress={async () => {
-          await handleShare();
-          setShowShareInterstitial(true);
-        }}>
+        <TouchableOpacity style={[s.shareBtn, generatingPdf && { opacity: 0.6 }]} disabled={generatingPdf} onPress={() => handleShare(false)}>
           {generatingPdf ? (
             <ActivityIndicator size="small" color={COLORS.text} />
           ) : (
             <Text style={s.shareBtnTxt}>Share</Text>
           )}
         </TouchableOpacity>
+
+        {/* Optional: a richer PDF. Standard sharing above is unaffected whether or not this is offered. */}
+        {(enhancedUnlocked || canOfferReward('enhanced_pdf_export_unlock', 'Scorecard')) && (
+          <TouchableOpacity style={[s.shareBtn, { backgroundColor: COLORS.card2, marginTop: 8 }, generatingPdf && { opacity: 0.6 }]} disabled={generatingPdf}
+            onPress={async () => {
+              if (enhancedUnlocked || (await rewardLedger.isUnlocked('enhanced_pdf_export_unlock', matchId, Date.now()))) { setEnhancedUnlocked(true); handleShare(true); }
+              else setShowEnhancedOffer(true);
+            }}>
+            <Text style={s.shareBtnTxt}>Enhanced PDF{enhancedUnlocked ? '' : ' (optional, watch a short ad)'}</Text>
+          </TouchableOpacity>
+        )}
 
         {/* Action Buttons — scoring re-entry is for the assigned scorer/organizer only */}
         {canManage && match.status === "live" && match.currentInnings === 1 && ((match.innings1?.wickets ?? 0) >= 10 || (match.innings1?.overs ?? 0) >= match.totalOvers) && (
@@ -563,11 +566,16 @@ const goBackSafe = () => {
           <View style={s.momModal}>
             <Text style={s.momModalTitle}>🤖 Generate AI Summary</Text>
             <Text style={s.momModalBody}>
-              AI Generation uses premium resources. Please watch a short advertisement to continue.
+              Write a short summary of this match with AI?
             </Text>
-            <AdBanner />
-            <TouchableOpacity style={[s.momConfirmBtn, { marginTop: 16 }]} onPress={() => { setShowAIConfirm(false); setShowAIRewarded(true); }}>
-              <Text style={s.momConfirmTxt}>Watch Ad & Continue</Text>
+            <TouchableOpacity style={[s.momConfirmBtn, { marginTop: 16 }]} onPress={async () => {
+              setShowAIConfirm(false);
+              setGeneratingAI(true);
+              try { await generateMatchSummary(matchId, match); }
+              catch (e: any) { Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error")); }
+              finally { setGeneratingAI(false); }
+            }}>
+              <Text style={s.momConfirmTxt}>Generate</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.momSkipBtn} onPress={() => setShowAIConfirm(false)}>
               <Text style={s.momSkipTxt}>Cancel</Text>
@@ -576,45 +584,17 @@ const goBackSafe = () => {
         </View>
       </Modal>
 
-      <AdRewardedGate
-        visible={showAIRewarded}
-        onComplete={async () => {
-          setShowAIRewarded(false);
-          setGeneratingAI(true);
-          try {
-            await generateMatchSummary(matchId, match);
-          } catch (e: any) {
-            Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error"));
-          } finally {
-            setGeneratingAI(false);
-          }
-        }}
-        onSkip={() => {
-          setShowAIRewarded(false);
-          Alert.alert("Ad Skipped", "Please watch the complete advertisement to use AI Generation.");
-        }}
-      />
 
-      <AdRewardedGate
-        visible={showAIRewarded}
-        onComplete={async () => {
-          setShowAIRewarded(false);
-          setGeneratingAI(true);
-          try {
-            await generateMatchSummary(matchId, match);
-          } catch (e: any) {
-            Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error"));
-          } finally {
-            setGeneratingAI(false);
-          }
-        }}
-        onSkip={() => {
-          setShowAIRewarded(false);
-          Alert.alert("Ad Skipped", "Please watch the complete advertisement to use AI Generation.");
-        }}
+      <RewardOffer
+        visible={showEnhancedOffer}
+        action="enhanced_pdf_export_unlock"
+        reference={matchId}
+        screen="Scorecard"
+        title="Enhanced PDF"
+        benefit="Adds the fall of wickets, runs in every over and the key moments of the match to the PDF."
+        onUnlocked={() => { setEnhancedUnlocked(true); handleShare(true); }}
+        onClose={() => setShowEnhancedOffer(false)}
       />
-    <AdInterstitial visible={showMatchCompleteInterstitial} onDismiss={() => setShowMatchCompleteInterstitial(false)} />
-      <AdInterstitial visible={showShareInterstitial} onDismiss={() => setShowShareInterstitial(false)} />
     </>
   );
 }

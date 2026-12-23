@@ -5,6 +5,13 @@ const {GoogleGenerativeAI} = require("@google/generative-ai");
 const PDFDocument = require("pdfkit");
 admin.initializeApp();
 
+// Broadcast payments, refunds, receipts and the production overlay gate.
+Object.assign(exports, require('./payments'));
+// Captain squad: claim an invite, look up registered players, save the squad (checked on the server).
+Object.assign(exports, require('./squad'));
+// Rewarded-ad server-side verification (Google's callback).
+Object.assign(exports, require('./ads'));
+
 // For cost control, caps concurrent container scaling per function.
 setGlobalOptions({ maxInstances: 10 });
 

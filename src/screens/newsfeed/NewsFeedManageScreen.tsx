@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, TextInput,
 import { launchImageLibrary } from 'react-native-image-picker';
 import { COLORS, RADIUS, SPACING, TYPE } from '../../constants/theme';
 import Header from '../../components/Header';
-import { AdRewardedGate } from '../../components/AdPlaceholder';
 import {
   NewsPost, subscribeToNewsFeed, isCurrentUserAdmin, createNewsPost, updateNewsPost,
   deleteNewsPost, setNewsPostStatus, getCurrentUser,
@@ -23,8 +22,6 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
-  const [adVisible, setAdVisible] = useState(false);
-  const [adDone, setAdDone] = useState(false);
 
   const me = getCurrentUser()?.uid;
 
@@ -40,21 +37,15 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   }, [route?.params?.startNew]);
 
   const visible = isAdmin ? posts : posts.filter((p) => p.createdBy === me);
-  const needsAd = !isAdmin && !editing && !adDone;
 
   const startNew = () => {
-    setEditing(null); setImageUri(null); setCaption(''); setAdDone(false);
+    setEditing(null); setImageUri(null); setCaption('');
     setFormOpen(true);
-    if (!isAdmin) setAdVisible(true);
   };
   const startEdit = (p: NewsPost) => {
     setEditing(p); setImageUri(null); setCaption(p.caption ?? ''); setFormOpen(true);
   };
-  const closeForm = () => { setFormOpen(false); setEditing(null); setImageUri(null); setCaption(''); setAdDone(false); setAdVisible(false); };
-
-  // Admin flag loads asynchronously: if the screen opened straight into "new"
-  // before we knew the user is an admin, drop the ad as soon as we find out.
-  useEffect(() => { if (isAdmin) setAdVisible(false); }, [isAdmin]);
+  const closeForm = () => { setFormOpen(false); setEditing(null); setImageUri(null); setCaption(''); };
 
   const pickImage = () => {
     launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 1600, maxHeight: 1600 }, (res) => {
@@ -63,7 +54,6 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   };
 
   const submit = async () => {
-    if (needsAd) { setAdVisible(true); return; }
     if (!editing && !imageUri) { Alert.alert('Add a poster', 'Please choose an image first.'); return; }
     setSaving(true);
     try {
@@ -97,15 +87,7 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
           {formOpen && (
             <View style={s.form}>
               <Text style={s.formTitle}>{editing ? 'Update poster' : 'New poster'}</Text>
-              {needsAd ? (
-                <>
-                  <Text style={s.note}>Please watch the short ad to unlock the upload.</Text>
-                  <TouchableOpacity style={s.primary} onPress={() => setAdVisible(true)}>
-                    <Text style={s.primaryTxt}>Watch ad to continue</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <>
+              <>
                   <TouchableOpacity style={s.picker} onPress={pickImage} activeOpacity={0.8}>
                     {imageUri || editing ? (
                       <Image source={{ uri: imageUri ?? editing?.imageUrl }} style={s.pickerImg} resizeMode="contain" />
@@ -115,15 +97,12 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
                   </TouchableOpacity>
                   {(imageUri || editing) && <Text style={s.note}>Tap the image to change it. The whole poster is shown, nothing is cropped.</Text>}
                   <TextInput style={s.input} placeholder="Caption (optional)" placeholderTextColor={COLORS.textMuted} value={caption} onChangeText={setCaption} maxLength={140} multiline />
-                                  </>
-              )}
+              </>
               <View style={s.btnRow}>
                 <TouchableOpacity style={s.secondary} onPress={closeForm} disabled={saving}><Text style={s.secondaryTxt}>Cancel</Text></TouchableOpacity>
-                {!needsAd && (
-                  <TouchableOpacity style={[s.primary, { flex: 1 }, saving && { opacity: 0.6 }]} onPress={submit} disabled={saving}>
-                    {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{editing ? 'Save' : 'Publish'}</Text>}
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity style={[s.primary, { flex: 1 }, saving && { opacity: 0.6 }]} onPress={submit} disabled={saving}>
+                  {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{editing ? 'Save' : 'Publish'}</Text>}
+                </TouchableOpacity>
               </View>
             </View>
           )}
@@ -151,11 +130,6 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <AdRewardedGate
-        visible={adVisible}
-        onComplete={() => { setAdVisible(false); setAdDone(true); }}
-        onSkip={() => { setAdVisible(false); Alert.alert('Ad not finished', 'Please watch the whole ad to upload a poster.'); }}
-      />
     </View>
   );
 }
