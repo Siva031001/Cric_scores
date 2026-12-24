@@ -74,17 +74,19 @@
     },
     "newsFeed": {
       ".read": "auth != null",
-      ".indexOn": ["createdAt"],
+      ".indexOn": [
+        "createdAt"
+      ],
       "$postId": {
-        ".validate": "newData.hasChildren(['id', 'imageUrl', 'createdBy', 'createdAt', 'status']) && newData.child('imageUrl').isString() && newData.child('imageUrl').val().matches(/^https:\\/\\/.*/) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 600000 && newData.child('status').isString() && (!newData.child('caption').exists() || (newData.child('caption').isString() && newData.child('caption').val().length <= 140))",
+        ".validate": "newData.hasChildren(['id', 'imageUrl', 'createdBy', 'createdAt', 'status']) && newData.child('imageUrl').isString() && newData.child('imageUrl').val().matches(/^https:\\/\\/.*/) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 600000 && newData.child('status').isString() && (!newData.child('caption').exists() || (newData.child('caption').isString() && newData.child('caption').val().length <= 140)) && (!newData.child('startAt').exists() || newData.child('startAt').isNumber()) && (!newData.child('endAt').exists() || newData.child('endAt').isNumber()) && (!newData.child('startAt').exists() || !newData.child('endAt').exists() || newData.child('endAt').val() >= newData.child('startAt').val())",
         ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (newData.exists() && newData.child('createdBy').val() === auth.uid && newData.child('status').val() === 'published' && (!data.exists() || (data.child('createdBy').val() === auth.uid && data.child('status').val() !== 'rejected'))) || (!newData.exists() && data.child('createdBy').val() === auth.uid))"
       }
     },
     "overlays": {
       "$token": {
         ".validate": "newData.hasChildren(['matchId', 'ownerUid', 'config']) && newData.child('config').hasChildren()",
-        ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && root.child('matches').child(newData.child('matchId').val()).child('scorerId').val() === auth.uid) || (data.exists() && data.child('ownerUid').val() === auth.uid && root.child('matches').child(data.child('matchId').val()).child('scorerId').val() === auth.uid && newData.child('ownerUid').val() === auth.uid && newData.child('matchId').val() === data.child('matchId').val()) || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))"
+        ".read": "auth != null && (root.child('entitlementSummary').child(data.child('ownerUid').val()).child('activeUntil').val() > now || root.child('entitlementSummary').child(data.child('ownerUid').val()).child('matches').child(data.child('matchId').val()).val() > now)",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid && root.child('matches').child(newData.child('matchId').val()).child('scorerId').val() === auth.uid && (root.child('entitlementSummary').child(auth.uid).child('activeUntil').val() > now || root.child('entitlementSummary').child(auth.uid).child('matches').child(newData.child('matchId').val()).val() > now)) || (data.exists() && data.child('ownerUid').val() === auth.uid && root.child('matches').child(data.child('matchId').val()).child('scorerId').val() === auth.uid && newData.child('ownerUid').val() === auth.uid && newData.child('matchId').val() === data.child('matchId').val() && (root.child('entitlementSummary').child(auth.uid).child('activeUntil').val() > now || root.child('entitlementSummary').child(auth.uid).child('matches').child(data.child('matchId').val()).val() > now)) || (data.exists() && !newData.exists() && data.child('ownerUid').val() === auth.uid))"
       }
     },
     "overlaysByMatch": {
@@ -104,6 +106,18 @@
         "matches": {
           ".write": "auth != null && (root.child('tournaments').child($tournamentId).child('createdBy').val() === auth.uid || root.child('tournaments').child($tournamentId).child('scorers').child(auth.uid).exists())"
         }
+      }
+    },
+    "entitlements": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "entitlementSummary": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
       }
     }
   }

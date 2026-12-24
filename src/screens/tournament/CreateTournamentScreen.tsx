@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Image } from 'react-native';
 import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
+import { showInterstitial } from '../../ads/AdService';
 import { createTournament, uploadLocalImageToStorage, validateTournamentDates } from '../../utils/firebase';
 import { BallType } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
@@ -74,6 +75,8 @@ export default function CreateTournamentScreen({ navigation }: any) {
         matches: [],
         status: 'upcoming',
       });
+      // One interstitial after the tournament is safely saved. Never blocks.
+      await showInterstitial('tournament');
       Alert.alert('Created!', 'Tournament ID: ' + id, [{ text: 'View', onPress: () => navigation.replace('TournamentDetail', { tournamentId: id }) }]);
     } catch (e: any) { Alert.alert('Error', e?.message); }
     finally { setSaving(false); }

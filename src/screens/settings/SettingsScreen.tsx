@@ -50,7 +50,7 @@ export default function SettingsScreen({ navigation }: any) {
   const openWhatsApp = () => {
     const digits = SUPPORT_WHATSAPP.replace(/\D/g, '');
     Linking.openURL(`https://wa.me/91${digits}`).catch(() =>
-      Alert.alert('Could not open WhatsApp', `You can reach us at ${SUPPORT_WHATSAPP}`)
+      Alert.alert('Could not open WhatsApp', 'Please make sure WhatsApp is installed.')
     );
   };
 
@@ -64,7 +64,6 @@ export default function SettingsScreen({ navigation }: any) {
     { icon: '👤', label: 'Edit Profile', sublabel: 'Name, photo, playing role', onPress: () => navigation.navigate('ProfileEdit') },
     { icon: '👥', label: 'My Teams', sublabel: 'Manage your teams', onPress: () => navigation.navigate('MyTeams') },
     { icon: '📰', label: 'News Feed Posters', sublabel: 'Add, update & manage your posters', onPress: () => navigation.navigate('NewsFeedManage') },
-    { icon: '📺', label: 'Live Score Ticker', sublabel: 'Score overlay for OBS, vMix & more', onPress: () => navigation.navigate('TickerStudio') },
     { icon: '📊', label: 'My Matches', sublabel: 'Match history & stats', onPress: () => navigation.navigate('MyMatches') },
     { icon: '🔔', label: 'Notifications', sublabel: 'Coming soon', onPress: () => Alert.alert('Coming Soon', 'Notifications will be available soon!') },
     { icon: '🚪', label: 'Logout', sublabel: 'Sign out of your account', onPress: handleLogout, warning: true },
@@ -108,8 +107,8 @@ export default function SettingsScreen({ navigation }: any) {
               <AppIcon emoji="💬" size={18} color={COLORS.success} />
             </View>
             <View style={styles.itemInfo}>
-              <Text style={styles.supportLabel}>WhatsApp</Text>
-              <Text style={styles.supportValue}>{SUPPORT_WHATSAPP}</Text>
+              <Text style={styles.supportLabel}>WhatsApp Support</Text>
+              <Text style={styles.supportValue}>Chat with us</Text>
             </View>
             <AppIcon emoji="›" size={20} color={COLORS.textMuted} />
           </TouchableOpacity>

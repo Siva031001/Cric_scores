@@ -1,37 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
-import { getMatchHistory } from '../../utils/firebase';
+import { getMatchHistory, getOverlayForMatch } from '../../utils/firebase';
+import { Bucket, bucketFor } from '../../utils/liveStreamBuckets';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
 import Badge from '../../components/Badge';
-
-type Bucket = 'active' | 'scheduled' | 'completed' | 'draft';
 
 export default function MyLiveStreamsScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [matches, setMatches] = useState<any[]>([]);
   const [tab, setTab] = useState<Bucket>('active');
 
+  const [overlays, setOverlays] = useState<Record<string, any>>({});
+
   useEffect(() => {
     getMatchHistory()
-      .then((d) => setMatches((d ?? []).filter((m: any) => m.isLive !== undefined || m.isStreaming !== undefined)))
+      .then(async (d) => {
+        const list = d ?? [];
+        setMatches(list);
+        // Overlay setup of the newest unfinished matches (decides "Draft").
+        const open = list.filter((m: any) => m.status !== 'completed').slice(0, 25);
+        const found: Record<string, any> = {};
+        await Promise.all(open.map(async (m: any) => { try { const o = await getOverlayForMatch(m.id); if (o) found[m.id] = o; } catch { /* ignore */ } }));
+        setOverlays(found);
+      })
       .catch(() => setMatches([]))
       .finally(() => setLoading(false));
   }, []);
 
-  // Bucketing against the CURRENT schema:
-  // active     = status live AND currently streaming
-  // scheduled  = status live but streaming not yet started (isLive true, isStreaming false)
-  // completed  = status completed AND was ever streamed
-  // draft      = TODO: no "scheduled for later" concept exists yet in this app's
-  //              match model (matches are created and go live immediately) —
-  //              this bucket is a placeholder until a "Schedule Live" flow (§17) exists.
-  const buckets: Record<Bucket, any[]> = {
-    active: matches.filter((m) => m.status === 'live' && m.isStreaming),
-    scheduled: matches.filter((m) => m.status === 'live' && !m.isStreaming),
-    completed: matches.filter((m) => m.status === 'completed' && (m.streamUrl || m.isStreaming !== undefined)),
-    draft: [],
-  };
+  // Same match id and status the scoring engine uses — nothing is copied or duplicated.
+  const buckets: Record<Bucket, any[]> = { active: [], scheduled: [], completed: [], draft: [] };
+  matches.forEach((m) => { const b = bucketFor(m, overlays[m.id]); if (b) buckets[b].push(m); });
 
   const TABS: { key: Bucket; label: string }[] = [
     { key: 'active', label: 'Active' },
@@ -52,7 +51,7 @@ export default function MyLiveStreamsScreen({ navigation }: any) {
 
   return (
     <View style={s.container}>
-      <Header title="My Live Streams" onBack={() => navigation.goBack()} />
+      <Header title="My Live Stream" onBack={() => navigation.goBack()} />
       <View style={s.tabs}>
         {TABS.map((t) => (
           <TouchableOpacity key={t.key} style={[s.tab, tab === t.key && s.tabActive]} onPress={() => setTab(t.key)}>
@@ -61,15 +60,10 @@ export default function MyLiveStreamsScreen({ navigation }: any) {
         ))}
       </View>
       <ScrollView style={s.scroll}>
-        {tab === 'draft' ? (
-          <View style={s.empty}>
-            <Text style={s.emptyTxt}>Scheduled/Draft Streams</Text>
-            <Text style={s.emptySub}>Coming soon — this will let you schedule a live stream ahead of time instead of starting it immediately.</Text>
-          </View>
-        ) : list.length === 0 ? (
+        {list.length === 0 ? (
           <View style={s.empty}>
             <Text style={s.emptyTxt}>No {tab} streams</Text>
-            <Text style={s.emptySub}>Streams you start will appear here.</Text>
+            <Text style={s.emptySub}>Matches you score will appear here.</Text>
           </View>
         ) : (
           list.map((m: any) => (
@@ -83,7 +77,7 @@ export default function MyLiveStreamsScreen({ navigation }: any) {
               <View style={s.cardTop}>
                 <Text style={s.cardTeams}>{m.team1} vs {m.team2}</Text>
                 <Badge
-                  label={tab === 'active' ? 'LIVE' : tab === 'scheduled' ? 'Ready' : 'Done'}
+                  label={tab === 'active' ? 'LIVE' : tab === 'scheduled' ? 'Scheduled' : tab === 'draft' ? 'Draft' : 'Done'}
                   tone={tab === 'active' ? 'live' : tab === 'completed' ? 'success' : 'info'}
                 />
               </View>

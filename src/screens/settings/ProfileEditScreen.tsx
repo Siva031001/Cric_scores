@@ -11,10 +11,10 @@ import Card from '../../components/Card';
 import Button from '../../components/Button';
 import SectionHeader from '../../components/SectionHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BOWLING_STYLES, TN_DISTRICTS, LOCATION_TYPES, LocationType, mapLegacyBowlingStyle, readLocation, validateLocation } from '../../utils/profileOptions';
 
 const ROLES: PlayerRole[] = ['Batter', 'Bowler', 'Wicket Keeper', 'All Rounder'];
 const BATTING_STYLES: BattingStyle[] = ['Right Hand', 'Left Hand'];
-const COUNTRIES = ['India','Australia','England','Pakistan','South Africa','New Zealand','West Indies','Sri Lanka','Bangladesh','Zimbabwe','Afghanistan','Ireland','Netherlands','Scotland','UAE','Nepal','USA','Canada','Kenya','Singapore'];
 
 export default function ProfileEditScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
@@ -25,9 +25,10 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [role, setRole] = useState<PlayerRole>('Batter');
   const [battingStyle, setBattingStyle] = useState<BattingStyle>('Right Hand');
   const [bowlingStyle, setBowlingStyle] = useState('');
-  const [country, setCountry] = useState('India');
+  const [locationType, setLocationType] = useState<LocationType>('Others');
+  const [district, setDistrict] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
-  const [showCountry, setShowCountry] = useState(false);
+  const [picker, setPicker] = useState<null | 'bowling' | 'location' | 'district'>(null);
 
   useEffect(() => {
   (async () => {
@@ -38,8 +39,10 @@ export default function ProfileEditScreen({ navigation }: any) {
       setEmail(p.email ?? '');
       setRole(p.role ?? 'Batter');
       setBattingStyle(p.battingStyle ?? 'Right Hand');
-      setBowlingStyle(p.bowlingStyle ?? '');
-      setCountry(p.country ?? 'India');
+      setBowlingStyle(mapLegacyBowlingStyle(p.bowlingStyle));
+      const loc = readLocation(p);
+      setLocationType(loc.location);
+      setDistrict(loc.district);
       setPhoto(p.photo ?? null);
     }
     // Mobile number always reflects the number used to log in — not
@@ -58,7 +61,7 @@ export default function ProfileEditScreen({ navigation }: any) {
           if (master?.name) setName(master.name);
           if (!p?.role && master?.role) setRole(master.role);
           if (!p?.battingStyle && master?.battingStyle) setBattingStyle(master.battingStyle);
-          if (!p?.bowlingStyle && master?.bowlingStyle) setBowlingStyle(master.bowlingStyle);
+          if (!p?.bowlingStyle && master?.bowlingStyle) setBowlingStyle(mapLegacyBowlingStyle(master.bowlingStyle));
           if (!p?.photo && master?.photo) setPhoto(master.photo);
         }
       } catch (e) { console.warn('Could not prefill from linked player record:', e); }
@@ -77,6 +80,7 @@ export default function ProfileEditScreen({ navigation }: any) {
 
   const handleSave = async () => {
     if (!name.trim()) { Alert.alert('Error', 'Please enter your name'); return; }
+    if (locationType === 'Tamil Nadu' && validateLocation({ location: locationType, district })) { Alert.alert('Error', 'Please select your district'); return; }
     setSaving(true);
     try {
       let photoUrl = photo ?? undefined;
@@ -84,13 +88,13 @@ export default function ProfileEditScreen({ navigation }: any) {
         const user = getCurrentUser();
         if (user) photoUrl = await uploadLocalImageToStorage(photo, `profile_photos/${user.uid}.jpg`);
       }
-      await saveUserProfile({ name: name.trim(), mobile: mobile.trim(), email: email.trim(), role, battingStyle, bowlingStyle: bowlingStyle.trim(), country: country.trim(), photo: photoUrl });
+      await saveUserProfile({ name: name.trim(), mobile: mobile.trim(), email: email.trim(), role, battingStyle, ...(bowlingStyle ? { bowlingStyle } : {}), location: locationType, district: district.trim(), photo: photoUrl });
       // Mirror the details onto the shared players/{id} record so teams,
       // scorecards and other users see this person's real name, role and
       // photo — the profile node itself is readable only by its owner.
       // A failure here must not block the save the user just made.
       try {
-        await syncProfileToLinkedPlayer({ name: name.trim(), role, battingStyle, bowlingStyle: bowlingStyle.trim(), photo: photoUrl ?? null });
+        await syncProfileToLinkedPlayer({ name: name.trim(), role, battingStyle, bowlingStyle, photo: photoUrl ?? null });
       } catch (e) { console.warn('Profile -> player sync failed:', e); }
       Alert.alert('Saved!', 'Profile updated successfully', [{ text: 'OK', onPress: () => navigation.goBack() }]);
     } catch (e: any) { Alert.alert('Error', e?.message); }
@@ -157,12 +161,29 @@ export default function ProfileEditScreen({ navigation }: any) {
               ))}
             </View>
             <Text style={styles.label}>Bowling Style</Text>
-            <TextInput style={styles.input} placeholder="e.g. Right Arm Fast, Left Arm Spin..." placeholderTextColor={COLORS.textMuted} value={bowlingStyle} onChangeText={setBowlingStyle} />
-            <Text style={styles.label}>Country</Text>
-            <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowCountry(true)}>
-              <Text style={styles.dropdownText}>{country}</Text>
+            <TouchableOpacity style={styles.dropdownBtn} onPress={() => setPicker('bowling')}>
+              <Text style={bowlingStyle ? styles.dropdownText : [styles.dropdownText, { color: COLORS.textMuted }]}>{bowlingStyle || 'Select Bowling Style'}</Text>
               <AppIcon emoji="▼" size={12} color={COLORS.primary} />
             </TouchableOpacity>
+            <Text style={styles.label}>Location</Text>
+            <TouchableOpacity style={styles.dropdownBtn} onPress={() => setPicker('location')}>
+              <Text style={styles.dropdownText}>{locationType}</Text>
+              <AppIcon emoji="▼" size={12} color={COLORS.primary} />
+            </TouchableOpacity>
+            {locationType === 'Tamil Nadu' ? (
+              <>
+                <Text style={styles.label}>District</Text>
+                <TouchableOpacity style={styles.dropdownBtn} onPress={() => setPicker('district')}>
+                  <Text style={district ? styles.dropdownText : [styles.dropdownText, { color: COLORS.textMuted }]}>{district || 'Select District'}</Text>
+                  <AppIcon emoji="▼" size={12} color={COLORS.primary} />
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>District / City / State</Text>
+                <TextInput style={styles.input} placeholder="Enter your district, city, state or location" placeholderTextColor={COLORS.textMuted} value={district} onChangeText={setDistrict} maxLength={60} />
+              </>
+            )}
           </Card>
 
           <Button
@@ -178,25 +199,33 @@ export default function ProfileEditScreen({ navigation }: any) {
         <View style={{ height: 50 }} />
       </ScrollView>
 
-      <Modal visible={showCountry} transparent animationType="slide">
+      <Modal visible={picker !== null} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
             <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Select Country</Text>
+            <Text style={styles.modalTitle}>{picker === 'bowling' ? 'Select Bowling Style' : picker === 'district' ? 'Select District' : 'Select Location'}</Text>
             <FlatList
-              data={COUNTRIES}
+              data={(picker === 'bowling' ? BOWLING_STYLES : picker === 'district' ? TN_DISTRICTS : LOCATION_TYPES) as readonly string[] as string[]}
               keyExtractor={item => item}
               style={{ maxHeight: 400 }}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[styles.countryRow, country === item && styles.countryRowActive]}
-                  onPress={() => { setCountry(item); setShowCountry(false); }}>
-                  <Text style={[styles.countryText, country === item && styles.countryTextActive]}>{item}</Text>
-                  {country === item && <AppIcon emoji="✓" size={16} color={COLORS.primary} />}
-                </TouchableOpacity>
-              )}
+              renderItem={({ item }) => {
+                const current = picker === 'bowling' ? bowlingStyle : picker === 'district' ? district : locationType;
+                return (
+                  <TouchableOpacity
+                    style={[styles.countryRow, current === item && styles.countryRowActive]}
+                    onPress={() => {
+                      if (picker === 'bowling') setBowlingStyle(item);
+                      else if (picker === 'district') setDistrict(item);
+                      else if (item !== locationType) { setLocationType(item as LocationType); setDistrict(''); }
+                      setPicker(null);
+                    }}>
+                    <Text style={[styles.countryText, current === item && styles.countryTextActive]}>{item}</Text>
+                    {current === item && <AppIcon emoji="✓" size={16} color={COLORS.primary} />}
+                  </TouchableOpacity>
+                );
+              }}
             />
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowCountry(false)}>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setPicker(null)}>
               <Text style={styles.modalCloseText}>Cancel</Text>
             </TouchableOpacity>
           </View>

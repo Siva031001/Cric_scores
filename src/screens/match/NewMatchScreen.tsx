@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  StyleSheet, ScrollView, Alert, Image, ActivityIndicator,
+  StyleSheet, ScrollView, Alert, Image, ActivityIndicator, Modal, FlatList,
 } from 'react-native';
 import { findTeamByName, getMyTeams } from '../../utils/firebase';
 import { DEFAULT_TEAM } from '../../constants/defaultTeam';
@@ -24,6 +24,8 @@ export default function NewMatchScreen({ route, navigation }: any) {
   const [myTeams, setMyTeams] = useState<Team[]>([]);
   const [searching1, setSearching1] = useState(false);
   const [searching2, setSearching2] = useState(false);
+  const [quickSlot, setQuickSlot] = useState<null | 1 | 2>(null);
+  const [quickSearch, setQuickSearch] = useState('');
 
   useEffect(() => {
     if (route.params?.savedTeam) {
@@ -206,37 +208,16 @@ export default function NewMatchScreen({ route, navigation }: any) {
       {/* My Teams Quick Select */}
       <Card tone="base" elevation="md" accent={COLORS.blue} style={styles.quickBox}>
         <Text style={styles.quickTitle}>Quick Select</Text>
-        {/* Always available, even with no teams set up yet — for when the
-            real opponent isn't known and shouldn't block starting a match.
-            No stats are ever recorded for this team or its players. */}
-        <View style={styles.quickRow}>
-          <Text style={styles.quickName} numberOfLines={1}>TBD Opponent (no stats tracked)</Text>
-          <TouchableOpacity
-            style={styles.quickBtn}
-            onPress={() => { setTeam1Name(DEFAULT_TEAM.name); setTeam1Data(DEFAULT_TEAM); }}>
-            <Text style={styles.quickBtnText}>Team 1</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.quickBtn, styles.quickBtn2]}
-            onPress={() => { setTeam2Name(DEFAULT_TEAM.name); setTeam2Data(DEFAULT_TEAM); }}>
-            <Text style={[styles.quickBtnText, styles.quickBtnText2]}>Team 2</Text>
-          </TouchableOpacity>
-        </View>
-        {myTeams.map(team => (
-          <View key={team.id} style={styles.quickRow}>
-            <Text style={styles.quickName} numberOfLines={1}>{team.name}</Text>
-            <TouchableOpacity
-              style={styles.quickBtn}
-              onPress={() => { setTeam1Name(team.name); setTeam1Data(team); }}>
-              <Text style={styles.quickBtnText}>Team 1</Text>
+        {([1, 2] as const).map(slot => {
+          const chosen = slot === 1 ? team1Name : team2Name;
+          return (
+            <TouchableOpacity key={slot} style={styles.quickDropdown} onPress={() => { setQuickSearch(''); setQuickSlot(slot); }}>
+              <Text style={styles.quickDropLabel}>{slot === 1 ? 'Team A' : 'Team B'}</Text>
+              <Text style={[styles.quickDropValue, !chosen && { color: COLORS.textMuted }]} numberOfLines={1}>{chosen || 'Select team'}</Text>
+              <AppIcon emoji="▼" size={12} color={COLORS.primary} />
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.quickBtn, styles.quickBtn2]}
-              onPress={() => { setTeam2Name(team.name); setTeam2Data(team); }}>
-              <Text style={[styles.quickBtnText, styles.quickBtnText2]}>Team 2</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+          );
+        })}
       </Card>
 
       {/* Venue */}
@@ -319,6 +300,49 @@ export default function NewMatchScreen({ route, navigation }: any) {
       />
 
       <View style={{ height: 50 }} />
+
+      <Modal visible={quickSlot !== null} transparent animationType="slide">
+        <View style={styles.qOverlay}>
+          <View style={styles.qSheet}>
+            <Text style={styles.quickTitle}>{quickSlot === 1 ? 'Select Team A' : 'Select Team B'}</Text>
+            <TextInput
+              style={styles.fieldInput}
+              placeholder="Search teams"
+              placeholderTextColor={COLORS.textMuted}
+              value={quickSearch}
+              onChangeText={setQuickSearch}
+            />
+            <FlatList
+              style={{ maxHeight: 360 }}
+              data={[DEFAULT_TEAM as Team, ...myTeams].filter(tm => tm.name.toLowerCase().includes(quickSearch.trim().toLowerCase()))}
+              keyExtractor={tm => String(tm.id)}
+              renderItem={({ item }) => {
+                const other = quickSlot === 1 ? team2Data : team1Data;
+                const taken = !!other && other.id === item.id;
+                return (
+                  <TouchableOpacity
+                    disabled={taken}
+                    style={[styles.quickRow, taken && { opacity: 0.4 }]}
+                    onPress={() => {
+                      if (quickSlot === 1) { setTeam1Name(item.name); setTeam1Data(item); }
+                      else { setTeam2Name(item.name); setTeam2Data(item); }
+                      setQuickSlot(null);
+                    }}>
+                    <Text style={styles.quickName} numberOfLines={1}>
+                      {item.id === DEFAULT_TEAM.id ? 'TBD Opponent (no stats tracked)' : item.name}
+                    </Text>
+                    {taken && <Text style={styles.quickDropLabel}>Already selected</Text>}
+                  </TouchableOpacity>
+                );
+              }}
+              ListEmptyComponent={<Text style={styles.quickDropLabel}>No teams found</Text>}
+            />
+            <TouchableOpacity style={styles.quickBtn} onPress={() => setQuickSlot(null)}>
+              <Text style={styles.quickBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -379,6 +403,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     gap: SPACING.sm, marginBottom: SPACING.sm,
   },
+  quickDropdown: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 12, marginBottom: 8, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card2 },
+  quickDropLabel: { ...TYPE.caption, color: COLORS.textSecondary },
+  quickDropValue: { ...TYPE.bodyStrong, color: COLORS.text, flex: 1 },
+  qOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  qSheet: { backgroundColor: COLORS.card, padding: SPACING.lg, borderTopLeftRadius: RADIUS.lg, borderTopRightRadius: RADIUS.lg },
   quickName: { ...TYPE.bodyStrong, color: COLORS.text, flex: 1 },
   quickBtn: {
     backgroundColor: COLORS.primary, paddingHorizontal: 13,

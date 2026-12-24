@@ -1854,7 +1854,17 @@ export interface NewsPost {
   createdBy: string;
   createdAt: number;
   status: NewsPostStatus;
+  /** Visible from / until (epoch ms). Missing on old posts = always visible. */
+  startAt?: number | null;
+  endAt?: number | null;
 }
+
+let serverOffset = 0;
+/** Phone clock corrected with the database server clock (for poster dates). */
+export const getServerNow = (): number => Date.now() + serverOffset;
+export const syncServerClock = () => {
+  database().ref('.info/serverTimeOffset').once('value').then((s: any) => { serverOffset = Number(s.val()) || 0; }).catch(() => {});
+};
 
 export const isCurrentUserAdmin = async (): Promise<boolean> => {
   const user = getCurrentUser();
@@ -1879,7 +1889,7 @@ export const subscribeToNewsFeed = (callback: (posts: NewsPost[]) => void, limit
   return () => ref.off('value', listener);
 };
 
-export const createNewsPost = async (imageUri: string, caption: string): Promise<string> => {
+export const createNewsPost = async (imageUri: string, caption: string, window: { startAt?: number | null; endAt?: number | null } = {}): Promise<string> => {
   const user = getCurrentUser();
   if (!user) throw new Error('Not authenticated');
   const postRef = database().ref('newsFeed').push();
@@ -1888,12 +1898,16 @@ export const createNewsPost = async (imageUri: string, caption: string): Promise
   await postRef.set({
     id, imageUrl, caption: caption.trim(), createdBy: user.uid, createdAt: Date.now(),
     status: 'published',
+    ...(typeof window.startAt === 'number' ? { startAt: window.startAt } : {}),
+    ...(typeof window.endAt === 'number' ? { endAt: window.endAt } : {}),
   });
   return id;
 };
 
-export const updateNewsPost = async (post: NewsPost, changes: { caption?: string; imageUri?: string }) => {
+export const updateNewsPost = async (post: NewsPost, changes: { caption?: string; imageUri?: string; startAt?: number | null; endAt?: number | null }) => {
   const patch: Record<string, any> = {};
+  if (changes.startAt !== undefined) patch.startAt = changes.startAt;
+  if (changes.endAt !== undefined) patch.endAt = changes.endAt;
   if (changes.caption !== undefined) patch.caption = changes.caption.trim();
   if (changes.imageUri) patch.imageUrl = await uploadLocalImageToStorage(changes.imageUri, `news_posters/${post.id}-${Date.now()}.jpg`);
   await database().ref(`newsFeed/${post.id}`).update(patch);
@@ -1956,7 +1970,8 @@ export const buildOverlayPreviewUrl = (matchId: string, config: any, view?: Over
   const CryptoJS = require('crypto-js');
   const b64 = CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(JSON.stringify(config)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `${OVERLAY_BASE_URL}/?m=${encodeURIComponent(matchId)}&preview=1&cfg=${b64}${viewParam(view)}`;
+  // Always sample data: previewing is free and never uses (or reveals) a real match.
+  return `${OVERLAY_BASE_URL}/?demo=1&cfg=${b64}${viewParam(view)}`;
 };
 
 export const getOverlayForMatch = async (matchId: string): Promise<OverlayRecord | null> => {

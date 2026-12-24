@@ -13,12 +13,17 @@ import {
   getMyHomepageMatches, getCurrentUser, subscribeToMatch, getOverlayForMatch, saveOverlay, setOverlayActive,
   buildOverlayUrl, buildOverlayPreviewUrl, uploadLocalImageToStorage, OverlayRecord, OverlayView,
 } from '../../utils/firebase';
+import { checkAccess } from '../../utils/broadcast';
 
+// Live Score Broadcast (also the free Graphics Preview when opened with previewOnly)
 // Live Score Ticker Studio: pick a match -> pick a template -> customise ->
 // preview -> generate ONE permanent link and paste it into OBS / vMix / etc.
 // Only the match's scorer can open this (checked here and by database rules).
 export default function TickerStudioScreen({ navigation, route }: any) {
-  const [matchId, setMatchId] = useState<string | null>(route?.params?.matchId ?? null);
+  // previewOnly = Streaming > Free Graphics Preview: sample data, no match, no link.
+  const previewOnly = !!route?.params?.previewOnly;
+  const [matchId, setMatchId] = useState<string | null>(previewOnly ? '__demo__' : (route?.params?.matchId ?? null));
+  const [access, setAccess] = useState<'checking' | 'yes' | 'no'>('checking');
   const [match, setMatch] = useState<any>(null);
   const [myMatches, setMyMatches] = useState<any[] | null>(null);
   const [config, setConfig] = useState<OverlayConfig>(DEFAULT_OVERLAY_CONFIG);
@@ -41,8 +46,15 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     }).catch(() => setMyMatches([]));
   }, [matchId, uid]);
 
+  // Does this user have a verified, unexpired plan for this match? (the backend decides)
   useEffect(() => {
-    if (!matchId) return;
+    if (!matchId || previewOnly) return;
+    setAccess('checking');
+    checkAccess(matchId).then((ok) => setAccess(ok ? 'yes' : 'no'));
+  }, [matchId, previewOnly]);
+
+  useEffect(() => {
+    if (!matchId || previewOnly) return;
     const unsub = subscribeToMatch(matchId, setMatch);
     getOverlayForMatch(matchId).then((rec) => {
       if (rec) { setRecord(rec); setConfig({ ...DEFAULT_OVERLAY_CONFIG, ...rec.config, show: { ...DEFAULT_OVERLAY_CONFIG.show, ...(rec.config?.show ?? {}) }, brand: { ...DEFAULT_OVERLAY_CONFIG.brand, ...(rec.config?.brand ?? {}) }, sponsor: { ...DEFAULT_OVERLAY_CONFIG.sponsor, ...(rec.config?.sponsor ?? {}) } }); }
@@ -50,7 +62,8 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     return unsub;
   }, [matchId]);
 
-  const isScorer = !!match && match.scorerId === uid;
+  const isScorer = previewOnly || (!!match && match.scorerId === uid);
+  const unlocked = !previewOnly && access === 'yes';
   const update = (patch: Partial<OverlayConfig>) => { setConfig((c) => ({ ...c, ...patch })); setDirty(true); };
   const setColor = (k: 'primary' | 'secondary' | 'text' | 'accent', v: string) => update({ colors: { ...(config.colors ?? {}), [k]: v } });
 
@@ -85,7 +98,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   };
 
   const generate = async () => {
-    if (!matchId || !isScorer) return;
+    if (!matchId || !isScorer || !unlocked) return;
     for (const k of ['primary', 'secondary', 'text', 'accent'] as const) {
       const v = config.colors?.[k];
       if (v && !isHexColor(v)) { Alert.alert('Colour needs fixing', `Use a colour like #1a6fa8 for "${k}", or clear the box.`); return; }
@@ -111,7 +124,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   if (!matchId) {
     return (
       <View style={s.container}>
-        <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+        <Header title={previewOnly ? "Free Graphics Preview" : "Live Score Broadcast"} onBack={() => navigation.goBack()} />
         <ScrollView contentContainerStyle={s.content}>
           <Text style={s.lead}>Choose a match you score. You get one permanent link per match.</Text>
           {myMatches === null ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 30 }} /> : myMatches.length === 0 ? (
@@ -130,7 +143,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   if (match && !isScorer) {
     return (
       <View style={s.container}>
-        <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+        <Header title={previewOnly ? "Free Graphics Preview" : "Live Score Broadcast"} onBack={() => navigation.goBack()} />
         <View style={s.content}><Text style={s.note}>Only the scorer of this match can create or change its overlay link.</Text></View>
       </View>
     );
@@ -142,9 +155,9 @@ export default function TickerStudioScreen({ navigation, route }: any) {
 
   return (
     <View style={s.container}>
-      <Header title="Live Score Ticker" onBack={() => navigation.goBack()} />
+      <Header title={previewOnly ? "Free Graphics Preview" : "Live Score Broadcast"} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <Text style={s.lead}>{match ? `${match.team1} vs ${match.team2}` : 'Loading…'}</Text>
+        <Text style={s.lead}>{previewOnly ? 'Sample match — try every graphic, font and colour for free.' : match ? `${match.team1} vs ${match.team2}` : 'Loading…'}</Text>
 
         {/* 4. Preview */}
         <Text style={s.h}>Preview</Text>
@@ -233,6 +246,18 @@ export default function TickerStudioScreen({ navigation, route }: any) {
 
         {/* 5-6. Generate + use */}
         <Text style={s.h}>7. Your link</Text>
+        {!unlocked ? (
+          <View style={s.linkBox}>
+            <Text style={s.tplName}>{access === 'checking' && !previewOnly ? 'Checking your plan…' : 'Unlock to get your overlay link'}</Text>
+            <Text style={s.note}>Previewing is always free. A link for OBS, vMix and other software needs a broadcast plan.</Text>
+            {(previewOnly || access === 'no') && (
+              <TouchableOpacity style={s.primary} onPress={() => navigation.navigate('StreamingPlans', { matchId: previewOnly ? undefined : matchId })}>
+                <Text style={s.primaryTxt}>View Plans & Unlock</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <>
         <TouchableOpacity style={[s.primary, saving && { opacity: 0.6 }]} disabled={saving || !isScorer} onPress={generate}>
           {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{record ? (dirty ? 'Save changes' : 'Saved') : 'Generate link'}</Text>}
         </TouchableOpacity>
@@ -258,6 +283,9 @@ export default function TickerStudioScreen({ navigation, route }: any) {
             <Text style={s.note}>This link stays the same for the whole match. Saved changes appear on your stream by themselves — no refresh, no new link. The overlay only shows scores; it cannot change them. Anyone with the link can see it, so share it only with your streaming setup.</Text>
           </View>
         ) : null}
+
+          </>
+        )}
 
         <Text style={s.h}>Add it to your streaming software</Text>
         {BROADCAST_SOFTWARE.map((sw) => (

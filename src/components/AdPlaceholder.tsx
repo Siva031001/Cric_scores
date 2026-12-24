@@ -1,56 +1,42 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../constants/theme';
+import { bannersEnabled, bannerUnitId, initAds } from '../ads/AdService';
 
-// TODO: Replace with real ad SDK (e.g. react-native-google-mobile-ads) once
-// a provider is chosen. Banner shows a static placeholder; Rewarded
-// simulates a 3s "watch" delay then calls onComplete — swap the body of
-// showRewardedAd for a real rewarded-ad show() call, keeping the same
-// onComplete/onSkip contract so callers don't need to change.
+// Banner: shows a real AdMob banner when ads are on (Remote Config) and the
+// SDK is available; otherwise the same placeholder box as before, so layouts
+// never move. Rewarded ads are switched off in this release: AdRewardedGate
+// keeps its old props but never blocks — it simply lets the user through.
 
 export function AdBanner() {
+  const [failed, setFailed] = useState(false);
+  const [, setReady] = useState(0);
+  React.useEffect(() => { initAds().then(() => setReady((n) => n + 1)); }, []);
+  let Banner: any = null;
+  if (bannersEnabled() && !failed) {
+    try { Banner = require('react-native-google-mobile-ads'); } catch { Banner = null; }
+  }
+  if (!Banner) {
+    return (
+      <View style={s.banner}>
+        <Text style={s.bannerText}>Ad Banner Placeholder</Text>
+      </View>
+    );
+  }
   return (
-    <View style={s.banner}>
-      <Text style={s.bannerText}>Ad Banner Placeholder</Text>
+    <View style={{ alignItems: 'center' }}>
+      <Banner.BannerAd
+        unitId={bannerUnitId()}
+        size={Banner.BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+        onAdFailedToLoad={() => setFailed(true)}
+      />
     </View>
   );
 }
 
-export function AdRewardedGate({ visible, onComplete, onSkip }: { visible: boolean; onComplete: () => void; onSkip: () => void }) {
-  const [watching, setWatching] = useState(false);
-  if (!visible) return null;
-
-  const simulateWatch = () => {
-    setWatching(true);
-    // TODO: replace this timeout with real rewarded ad show(), calling
-    // onComplete() only in the ad SDK's "earned reward" callback, and
-    // onSkip() in its "dismissed without reward" callback.
-    setTimeout(() => { setWatching(false); onComplete(); }, 3000);
-  };
-
-  return (
-    <View style={s.rewardedOverlay}>
-      <View style={s.rewardedBox}>
-        {watching ? (
-          <>
-            <ActivityIndicator size="large" color={COLORS.primary} />
-            <Text style={s.rewardedText}>Watching ad...</Text>
-          </>
-        ) : (
-          <>
-            <Text style={s.rewardedTitle}>Rewarded Ad</Text>
-            <Text style={s.rewardedText}>(Placeholder — wire to real ad SDK)</Text>
-            <TouchableOpacity style={s.watchBtn} onPress={simulateWatch}>
-              <Text style={s.watchBtnText}>Simulate: Watch Full Ad</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={s.skipBtn} onPress={onSkip}>
-              <Text style={s.skipBtnText}>Simulate: Skip Ad</Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </View>
-    </View>
-  );
+export function AdRewardedGate({ visible, onComplete }: { visible: boolean; onComplete: () => void; onSkip?: () => void }) {
+  React.useEffect(() => { if (visible) onComplete(); }, [visible]);
+  return null;
 }
 
 const s = StyleSheet.create({

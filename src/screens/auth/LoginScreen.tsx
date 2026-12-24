@@ -1,3 +1,4 @@
+import { friendlyOtpError } from "../../utils/otpErrors";
 import React, { useEffect, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar } from "react-native";
 import { checkPhoneExists, createPinAccount, loginWithPin } from "../../utils/pinAuthService";
@@ -61,7 +62,7 @@ export default function LoginScreen({ navigation }: any) {
         setResendCooldown(30);
       }
     } catch (error: any) {
-      Alert.alert("Error", error?.message ?? "Unknown error");
+      Alert.alert("Error", friendlyOtpError(error));
     } finally {
       setLoading(false);
     }
@@ -105,7 +106,7 @@ export default function LoginScreen({ navigation }: any) {
       setConfirmation(conf);
       setResendCooldown(30);
     } catch (error: any) {
-      Alert.alert("Error", error?.message ?? "Could not resend OTP");
+      Alert.alert("Error", friendlyOtpError(error));
     } finally {
       setLoading(false);
     }

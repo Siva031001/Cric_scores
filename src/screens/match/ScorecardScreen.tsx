@@ -4,6 +4,7 @@ import { subscribeToMatch, updateMatch, calculateManOfMatch, calculateManOfMatch
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import { getOversString, getRunRate, statKey } from "../../utils/cricketLogic";
 import { createScorecardPdf, pdfDataUrl } from "../../utils/scorecardPdf";
+import { showInterstitial } from "../../ads/AdService";
 import { COLORS, RADIUS, SPACING, SHADOW, TYPE } from "../../constants/theme";
 import Header from "../../components/Header";
 import AdInterstitial from "../../components/AdInterstitial";
@@ -110,15 +111,24 @@ const goBackSafe = () => {
     setGeneratingPdf(true);
     try {
       const { base64, fileName } = await createScorecardPdf(matchId, match, { nameFor, formatDismissal });
+      // Interstitial after the PDF is ready, before the share sheet. If no ad is
+      // available the share carries on straight away.
+      await showInterstitial('scorecard_pdf');
       const ShareSheet = require('react-native-share').default;
       await ShareSheet.open({
         url: pdfDataUrl(base64),
         type: 'application/pdf',
         filename: fileName,
+        // The share library otherwise writes the PDF to the *external* cache
+        // folder, which can be missing (null) on some phones and makes the
+        // share fail. The app's own internal cache is always available.
+        useInternalStorage: true,
         title: `Scorecard: ${match.team1} vs ${match.team2}`,
         failOnCancel: false,
       });
     } catch (e: any) {
+      // Closing the share sheet without choosing an app is not an error.
+      if (/did not share|cancel/i.test(String(e?.message ?? ''))) return;
       console.error('Scorecard PDF failed:', e);
       // No text fallback — the user asked for a PDF, so tell them it failed.
       Alert.alert('Could not generate PDF', e?.message ?? 'Something went wrong while creating the PDF. Please try again.');

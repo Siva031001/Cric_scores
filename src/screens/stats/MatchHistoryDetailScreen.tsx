@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, Alert } from 'react-native';import { getMatchHistory, canManageMatch, getPlayerPublicProfiles } from '../../utils/firebase';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, Alert, TextInput } from 'react-native';import { getMatchHistory, canManageMatch, getPlayerPublicProfiles } from '../../utils/firebase';
 import { getPartnerships } from '../../utils/matchAnalytics';
-import { AdBanner, AdRewardedGate } from '../../components/AdPlaceholder';
+import { AdBanner } from '../../components/AdPlaceholder';
+import { showInterstitial, getAdConfig } from '../../ads/AdService';
+import { needsHistoryAd } from '../../ads/adConfig';
+import { parseDateInput, formatDateInput, validateWindow } from '../../utils/newsWindow';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW, GRADIENTS } from '../../constants/theme';
 import Header from '../../components/Header';
 import AppIcon from '../../components/AppIcon';
@@ -23,7 +26,9 @@ const partnershipsFor = (inn: any, players: any[], match: any) =>
 
 type SortKey = 'runs' | 'avg' | 'sr' | 'wickets' | 'eco' | 'bowlAvg';
 type DateFilter = 'today' | 'week' | 'month60' | 'custom' | 'lifetime';
-const FREE_TIERS: DateFilter[] = ['today', 'week'];
+// Today, 7 days and 60 days are free of ads. Lifetime and Custom Range show one
+// interstitial (when enabled in Remote Config) before the results.
+const FREE_TIERS: DateFilter[] = ['today', 'week', 'month60'];
 
 export default function MatchHistoryDetailScreen({ navigation }: any) {
   const [matches, setMatches] = useState<any[]>([]);
@@ -36,9 +41,10 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
   const [showMatchTypeDropdown, setShowMatchTypeDropdown] = useState(false);
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showBallTypeDropdown, setShowBallTypeDropdown] = useState(false);
-  const [pendingDateFilter, setPendingDateFilter] = useState<DateFilter | null>(null);
-  const [showDateAdConfirm, setShowDateAdConfirm] = useState(false);
-  const [showDateAdRewarded, setShowDateAdRewarded] = useState(false);
+  const [showRangeModal, setShowRangeModal] = useState(false);
+  const [rangeStartText, setRangeStartText] = useState('');
+  const [rangeEndText, setRangeEndText] = useState('');
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
   const [batSort, setBatSort] = useState<SortKey>('runs');
   const [bolSort, setBolSort] = useState<SortKey>('wickets');
   // Live current name per globalPlayerId, so a post-registration rename
@@ -79,16 +85,30 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     );
   }
 
-  const handleSelectDateFilter = (tier: DateFilter) => {
+  const handleSelectDateFilter = async (tier: DateFilter) => {
     setShowDateDropdown(false);
-    if (FREE_TIERS.includes(tier)) {
-      setDateFilter(tier);
-    } else {
-      // 30/60 days, Custom range, and Lifetime all require watching a
-      // rewarded ad first, since they scan more historical data.
-      setPendingDateFilter(tier);
-      setShowDateAdConfirm(true);
+    if (FREE_TIERS.includes(tier)) { setDateFilter(tier); return; }
+    if (tier === 'custom') { setShowRangeModal(true); return; }
+    // Lifetime: one interstitial per session, then the results. Never blocks.
+    await showInterstitial('lifetime_stats', 'lifetime');
+    setDateFilter('lifetime');
+  };
+
+  const applyCustomRange = async () => {
+    const bad = validateWindow(rangeStartText, rangeEndText);
+    if (bad || !rangeStartText.trim() || !rangeEndText.trim()) {
+      Alert.alert('Check the dates', bad ?? 'Enter both a start date and an end date.');
+      return;
     }
+    const start = parseDateInput(rangeStartText) as number;
+    const end = parseDateInput(rangeEndText, true) as number;
+    setShowRangeModal(false);
+    // A range that only covers the recent days (inside the free window) needs no ad.
+    if (needsHistoryAd(start, getAdConfig())) {
+      await showInterstitial('custom_range_stats', `${start}-${end}`);
+    }
+    setRange({ start, end });
+    setDateFilter('custom');
   };
 
   const now = Date.now();
@@ -99,7 +119,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
       case 'week': return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= 7 * DAY);
       case 'month60': return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= 60 * DAY);
       case 'lifetime': return matches;
-      case 'custom': return matches; // TODO: wire a date-range picker if a custom UI is added later
+      case 'custom': return range ? matches.filter((m: any) => (m.createdAt ?? 0) >= range.start && (m.createdAt ?? 0) <= range.end) : matches;
       default: return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= 7 * DAY);
     }
   })();
@@ -386,7 +406,6 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
           <TouchableOpacity key={k} style={s.dropdownItem} onPress={() => handleSelectDateFilter(k as DateFilter)}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={[s.dropdownItemTxt, dateFilter === k && { color: COLORS.primary, fontWeight: 'bold' }]}>{l}</Text>
-              <AppIcon emoji="🎥" size={12} color={COLORS.textMuted} />
             </View>
           </TouchableOpacity>
         ))}
@@ -735,40 +754,25 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
         <AdBanner />
       </View>
 
-      <Modal visible={showDateAdConfirm} transparent animationType="fade">
+      <Modal visible={showRangeModal} transparent animationType="fade">
         <View style={s.dropdownOverlay}>
           <View style={[s.dropdownMenu, { padding: SPACING.lg, minWidth: 280 }]}>
-            <Text style={{ ...TYPE.title, color: COLORS.text, textAlign: 'center', marginBottom: SPACING.sm }}>Unlock Extended History</Text>
-            <Text style={{ ...TYPE.caption, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 18, marginBottom: SPACING.md }}>
-              Watch a short ad to view {pendingDateFilter === 'month60' ? 'the last 60 days' : pendingDateFilter === 'custom' ? 'a custom date range' : 'your lifetime stats'}.
-            </Text>
-            <AdBanner />
-            <TouchableOpacity
-              style={{ backgroundColor: COLORS.primary, padding: 14, borderRadius: RADIUS.md, alignItems: 'center', marginTop: SPACING.md, ...SHADOW.glow(COLORS.primary) }}
-              onPress={() => { setShowDateAdConfirm(false); setShowDateAdRewarded(true); }}
-            >
-              <Text style={{ ...TYPE.button, color: COLORS.onPrimary }}>Watch Ad & Continue</Text>
+            <Text style={{ ...TYPE.title, color: COLORS.text, textAlign: 'center', marginBottom: SPACING.sm }}>Custom Date Range</Text>
+            <TextInput style={{ backgroundColor: COLORS.card2, color: COLORS.text, padding: 12, borderRadius: RADIUS.md, marginBottom: 8 }}
+              placeholder="Start date, e.g. 2026-01-01" placeholderTextColor={COLORS.textMuted}
+              value={rangeStartText} onChangeText={setRangeStartText} keyboardType="numbers-and-punctuation" maxLength={10} />
+            <TextInput style={{ backgroundColor: COLORS.card2, color: COLORS.text, padding: 12, borderRadius: RADIUS.md }}
+              placeholder="End date, e.g. 2026-06-30" placeholderTextColor={COLORS.textMuted}
+              value={rangeEndText} onChangeText={setRangeEndText} keyboardType="numbers-and-punctuation" maxLength={10} />
+            <TouchableOpacity style={{ backgroundColor: COLORS.primary, padding: 14, borderRadius: RADIUS.md, alignItems: 'center', marginTop: SPACING.md }} onPress={applyCustomRange}>
+              <Text style={{ ...TYPE.button, color: COLORS.onPrimary }}>Show Statistics</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={{ padding: 12, alignItems: 'center' }} onPress={() => { setShowDateAdConfirm(false); setPendingDateFilter(null); }}>
+            <TouchableOpacity style={{ padding: 12, alignItems: 'center' }} onPress={() => setShowRangeModal(false)}>
               <Text style={{ ...TYPE.caption, color: COLORS.textMuted }}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
-
-      <AdRewardedGate
-        visible={showDateAdRewarded}
-        onComplete={() => {
-          setShowDateAdRewarded(false);
-          if (pendingDateFilter) setDateFilter(pendingDateFilter);
-          setPendingDateFilter(null);
-        }}
-        onSkip={() => {
-          setShowDateAdRewarded(false);
-          setPendingDateFilter(null);
-          Alert.alert('Ad Skipped', 'Please watch the complete advertisement to unlock this date range.');
-        }}
-      />
     </View>
   );
 }

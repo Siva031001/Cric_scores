@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert, Image, KeyboardAvoidingView, Platform } from "react-native";
+import TournamentStatsView from "../../components/TournamentStatsView";
+import { findMyCaptainTeam } from "../../utils/captainSquadApi";
 import { subscribeToTournament, updateTournament, getMyTeams, getMatchById, createPool, deletePool, renamePool, assignTeamToPool, removeTeamFromPool, addPoolMatch, arePoolsComplete, autoGenerateKnockoutBracket, editKnockoutFixtureTeams, startKnockoutMatch, createCaptainInvite, approveCaptainSubmission, deleteTournament, setManualKnockoutFixture, setTeamLockMode, setTeamsLocked, getTeamRegistrationStatus, getTeamProgressLabel, assignScorerToMatch, canScoreThisMatch, isAssignedScorer, getCurrentUser, getPoolQualifiers, validateTournamentDates, getTournamentDisplayStatus } from "../../utils/firebase";
 import { Tournament, TournamentTeam, Team } from "../../types/cricket";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
@@ -473,6 +475,16 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         )}
         {tab === "teams" && (
   <View style={styles.tabContent}>
+    {(() => {
+      const mine = findMyCaptainTeam(tournament);
+      return mine ? (
+        <TouchableOpacity
+          style={{ backgroundColor: COLORS.primary, borderRadius: RADIUS.md, padding: 14, marginBottom: 12, alignItems: 'center' }}
+          onPress={() => navigation.navigate('CaptainSquad', { tournamentId, teamId: mine.teamId })}>
+          <Text style={{ color: COLORS.onPrimary, fontWeight: 'bold' }}>Manage Squad — {mine.teamName}</Text>
+        </TouchableOpacity>
+      ) : null;
+    })()}
     {canManage && (
     <View style={{ backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: COLORS.border }}>
       <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: 'bold', marginBottom: 8 }}>Team Lock</Text>
@@ -916,49 +928,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                   ))}
                 </View>
 
-                {statsTab === "batting" && (
-                  Object.keys(tournBatMap).length === 0 ? (
-                    <View style={styles.empty}><Text style={styles.emptyText}>No batting stats yet</Text></View>
-                  ) : (
-                    Object.entries(tournBatMap).sort(([, a]: any, [, b]: any) => b.runs - a.runs).map(([id, bs]: any) => {
-                      const avg = bs.outs > 0 ? (bs.runs / bs.outs).toFixed(1) : bs.runs > 0 ? bs.runs + "*" : "0";
-                      const sr = bs.balls > 0 ? ((bs.runs / bs.balls) * 100).toFixed(1) : "0.0";
-                      const hs = bs.scores.length > 0 ? Math.max(...bs.scores) : 0;
-                      return (
-                        <View key={id} style={[styles.statPCard, styles.statPCardBatting]}>
-                          <View pointerEvents="none" style={styles.cardEdge} />
-                          <View style={styles.statPHead}>
-                            <Text style={styles.statPName}>{bs.name}{bs.teamName ? " (" + bs.teamName + ")" : ""}</Text>
-                            <Text style={styles.statPHighlight}>{bs.runs} runs</Text>
-                          </View>
-                          <Text style={styles.statPSub}>{bs.innings} inn • {bs.balls} balls • SR {sr} • Avg {avg} • HS {hs} • 4s {bs.fours} • 6s {bs.sixes}</Text>
-                        </View>
-                      );
-                    })
-                  )
-                )}
-
-                {statsTab === "bowling" && (
-                  Object.keys(tournBolMap).length === 0 ? (
-                    <View style={styles.empty}><Text style={styles.emptyText}>No bowling stats yet</Text></View>
-                  ) : (
-                    Object.entries(tournBolMap).sort(([, a]: any, [, b]: any) => b.wickets - a.wickets).map(([id, bw]: any) => {
-                      const totalOv = (bw.overs ?? 0) + (bw.balls ?? 0) / 6;
-                      const eco = totalOv > 0 ? (bw.runs / totalOv).toFixed(2) : "0.00";
-                      const figs = bw.figures ?? [];
-                      const bbf = figs.length > 0 ? [...figs].sort((a: any, b: any) => b.w - a.w || a.r - b.r)[0] : null;
-                      return (
-                        <View key={id} style={[styles.statPCard, styles.statPCardBowling]}>
-                          <View pointerEvents="none" style={styles.cardEdge} />
-                          <View style={styles.statPHead}>
-                            <Text style={styles.statPName}>{bw.name}{bw.teamName ? " (" + bw.teamName + ")" : ""}</Text>
-                            <Text style={[styles.statPHighlight, { color: COLORS.red }]}>{bw.wickets ?? 0} wkts</Text>
-                          </View>
-                          <Text style={styles.statPSub}>{bw.innings} inn • {bw.overs}.{bw.balls} ov • {bw.runs} runs • Eco {eco} • BBF {bbf ? bbf.w + "/" + bbf.r : "-"}</Text>
-                        </View>
-                      );
-                    })
-                  )
+                {(statsTab === "batting" || statsTab === "bowling") && (
+                  <TournamentStatsView matches={completedMatchesData} kind={statsTab} />
                 )}
 
                 {statsTab === "fielding" && (

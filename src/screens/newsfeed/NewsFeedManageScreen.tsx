@@ -8,6 +8,7 @@ import {
   NewsPost, subscribeToNewsFeed, isCurrentUserAdmin, createNewsPost, updateNewsPost,
   deleteNewsPost, setNewsPostStatus, getCurrentUser,
 } from '../../utils/firebase';
+import { parseDateInput, formatDateInput, validateWindow, isInWindow } from '../../utils/newsWindow';
 
 // Add / edit / manage News Feed posters.
 //  - Everyone sees and manages their OWN posters.
@@ -22,6 +23,8 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   const [formOpen, setFormOpen] = useState(false);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
+  const [startText, setStartText] = useState('');
+  const [endText, setEndText] = useState('');
   const [saving, setSaving] = useState(false);
   const [adVisible, setAdVisible] = useState(false);
   const [adDone, setAdDone] = useState(false);
@@ -43,14 +46,14 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   const needsAd = !isAdmin && !editing && !adDone;
 
   const startNew = () => {
-    setEditing(null); setImageUri(null); setCaption(''); setAdDone(false);
+    setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); setAdDone(false);
     setFormOpen(true);
     if (!isAdmin) setAdVisible(true);
   };
   const startEdit = (p: NewsPost) => {
-    setEditing(p); setImageUri(null); setCaption(p.caption ?? ''); setFormOpen(true);
+    setEditing(p); setImageUri(null); setCaption(p.caption ?? ''); setStartText(formatDateInput(p.startAt)); setEndText(formatDateInput(p.endAt)); setFormOpen(true);
   };
-  const closeForm = () => { setFormOpen(false); setEditing(null); setImageUri(null); setCaption(''); setAdDone(false); setAdVisible(false); };
+  const closeForm = () => { setFormOpen(false); setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); setAdDone(false); setAdVisible(false); };
 
   // Admin flag loads asynchronously: if the screen opened straight into "new"
   // before we knew the user is an admin, drop the ad as soon as we find out.
@@ -65,12 +68,16 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   const submit = async () => {
     if (needsAd) { setAdVisible(true); return; }
     if (!editing && !imageUri) { Alert.alert('Add a poster', 'Please choose an image first.'); return; }
+    const bad = validateWindow(startText, endText);
+    if (bad) { Alert.alert('Check the dates', bad); return; }
+    const startAt = startText.trim() ? parseDateInput(startText) : null;
+    const endAt = endText.trim() ? parseDateInput(endText, true) : null;
     setSaving(true);
     try {
       if (editing) {
-        await updateNewsPost(editing, { caption, imageUri: imageUri ?? undefined });
+        await updateNewsPost(editing, { caption, imageUri: imageUri ?? undefined, startAt, endAt });
       } else {
-        await createNewsPost(imageUri as string, caption);
+        await createNewsPost(imageUri as string, caption, { startAt, endAt });
       }
       closeForm();
       Alert.alert(editing ? 'Updated' : 'Posted', 'Your poster is live on the News Feed.');
@@ -115,7 +122,10 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
                   </TouchableOpacity>
                   {(imageUri || editing) && <Text style={s.note}>Tap the image to change it. The whole poster is shown, nothing is cropped.</Text>}
                   <TextInput style={s.input} placeholder="Caption (optional)" placeholderTextColor={COLORS.textMuted} value={caption} onChangeText={setCaption} maxLength={140} multiline />
-                                  </>
+                  <Text style={s.note}>Show from (optional) and show until (optional), as YYYY-MM-DD. Leave empty to show always.</Text>
+                  <TextInput style={s.input} placeholder="Start date, e.g. 2026-12-25" placeholderTextColor={COLORS.textMuted} value={startText} onChangeText={setStartText} keyboardType="numbers-and-punctuation" maxLength={10} />
+                  <TextInput style={s.input} placeholder="End date, e.g. 2026-12-31" placeholderTextColor={COLORS.textMuted} value={endText} onChangeText={setEndText} keyboardType="numbers-and-punctuation" maxLength={10} />
+                </>
               )}
               <View style={s.btnRow}>
                 <TouchableOpacity style={s.secondary} onPress={closeForm} disabled={saving}><Text style={s.secondaryTxt}>Cancel</Text></TouchableOpacity>
@@ -137,6 +147,7 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
                 <Image source={{ uri: p.imageUrl }} style={s.thumb} resizeMode="contain" />
                 <View style={s.itemBody}>
                   <Text style={s.itemCaption} numberOfLines={2}>{p.caption || 'No caption'}</Text>
+                  {(p.startAt || p.endAt) ? <Text style={s.note}>{p.startAt ? `From ${formatDateInput(p.startAt)} ` : ''}{p.endAt ? `Until ${formatDateInput(p.endAt)}` : ''}{p.status === 'published' && !isInWindow(p, Date.now()) ? '  •  Not showing now' : ''}</Text> : null}
                   <Text style={[s.badge, p.status === 'published' && s.badgeOk, p.status === 'rejected' && s.badgeBad]}>{statusLabel(p.status)}{!mine && isAdmin ? '  •  by another user' : ''}</Text>
                   <View style={s.actions}>
                     {isAdmin && p.status === 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'published').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actOk}>Restore</Text></TouchableOpacity>}

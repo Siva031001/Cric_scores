@@ -125,6 +125,8 @@ const seed = async () => {
   await write('tournaments/t_victim', 'admin', { id: 't_victim', name: 'Victim Cup', createdBy: VICTIM_UID, startDate: '01/01/2026', endDate: '02/01/2026' });
   await write(`users/${VICTIM_UID}/profile`, 'admin', { uid: VICTIM_UID, name: 'Victim', photo: 'http://x/p.jpg' });
   await write(`otpLimits/${VICTIM}`, 'admin', { count: 3, windowStart: 1, lastSentAt: 1 });
+  // The victim has a paid broadcast plan (written by the backend only).
+  await write(`entitlementSummary/${VICTIM_UID}`, 'admin', { activeUntil: 32503680000000, matches: {}, updatedAt: 1 });
 };
 
 const run = async () => {
@@ -253,6 +255,8 @@ const run = async () => {
     console.log('\nOverlay links');
     mustWork('scorer creates an overlay for their match', await write('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, rec(VICTIM_UID, 'm_victim')));
     mustWork('scorer maps the match to its link', await write('overlaysByMatch/m_victim', vTok, { token: 'tokAAAAAAAAAAAAAAAAAA', ownerUid: VICTIM_UID }));
+    attack('scorer WITHOUT a paid plan cannot create an overlay', await write('overlays/tokNOPLANAAAAAAAAAAAA', aTok, rec(ATTACKER_UID, 'm_attacker')));
+    attack('user cannot grant themselves a plan', await write(`entitlementSummary/${ATTACKER_UID}`, aTok, { activeUntil: 32503680000000 }));
     attack('other user creates an overlay for a match they do not score', await write('overlays/tokBBBBBBBBBBBBBBBBBB', aTok, rec(ATTACKER_UID, 'm_victim')));
     attack('other user claims a link in the scorer\'s name', await write('overlays/tokCCCCCCCCCCCCCCCCCC', aTok, rec(VICTIM_UID, 'm_victim')));
     attack('other user changes the look of someone else\'s overlay', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', aTok, { config: { template: 'minimal' } }));

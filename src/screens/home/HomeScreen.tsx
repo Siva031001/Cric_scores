@@ -134,9 +134,8 @@ export default function HomeScreen({ navigation }: any) {
     { id: 'matches', icon: '📊', label: 'My Matches', sub: 'Stats & Overview', screen: 'MyMatches', color: COLORS.blue },
     { id: 'teams', icon: '👥', label: 'Teams', sub: 'My & Other Teams', screen: 'MyTeams', color: COLORS.teal },
     { id: 'tournament', icon: '🏆', label: 'My Tournaments', sub: 'View tournaments', screen: 'MyTournament', color: COLORS.yellow },
-    { id: 'join_captain', icon: '✉️', label: 'Join as Captain', sub: 'Enter a tournament invite code', screen: 'JoinAsCaptain', color: COLORS.blue },
     { id: 'history', icon: '📋', label: 'Match History', sub: 'Detailed stats per match', screen: 'MatchHistoryDetail', color: COLORS.purple },
-    { id: 'livestream', icon: '📡', label: 'YouTube Live', sub: 'Stream live match', screen: 'LiveStream', color: COLORS.red },
+    { id: 'livestream', icon: '📡', label: 'Live Stream', sub: 'Graphics & overlays', screen: 'LiveStream', color: COLORS.red },
   ];
 
   if (loading) return <View style={st.center}><ActivityIndicator size="large" color={COLORS.primary} /></View>;
@@ -208,6 +207,9 @@ export default function HomeScreen({ navigation }: any) {
 
       {!searching && (
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+          {/* News Feed sits directly under Search. */}
+          <NewsFeedCarousel />
+
           {liveMatches.length > 0 && (
             <View style={st.liveSection}>
               <View style={st.liveHeaderRow}>
@@ -224,10 +226,6 @@ export default function HomeScreen({ navigation }: any) {
               ))}
             </View>
           )}
-
-          {/* News Feed (replaces the old Discover Tournaments banner).
-              Tournaments are now created / joined from My Tournaments. */}
-          <NewsFeedCarousel />
 
           <TouchableOpacity style={st.featuredBtn} onPress={() => navigation.navigate('NewMatch')}>
             {/* Two overlapping tinted circles suggest a gradient without a
@@ -246,7 +244,7 @@ export default function HomeScreen({ navigation }: any) {
           </TouchableOpacity>
           <View style={st.grid}>
             {MENU.map(item => (
-              <TouchableOpacity key={item.id} style={st.menuCard} onPress={() => navigation.navigate(item.screen)}>
+              <TouchableOpacity key={item.id} style={[st.menuCard, item.id === 'livestream' && st.menuCardWide]} onPress={() => navigation.navigate(item.screen)}>
                 <View pointerEvents="none" style={st.menuEdge} />
                 <View style={[st.iconBox, { backgroundColor: item.color + '22' }, SHADOW.glow(item.color)]}>
                   <AppIcon emoji={item.icon} size={22} color={item.color} />
@@ -329,6 +327,7 @@ const st = StyleSheet.create({
 
   // ── Menu grid ──
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: SPACING.md, gap: 12 },
+  menuCardWide: { width: '100%' },
   menuCard: { width: '46%', backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.borderSoft, overflow: 'hidden', ...SHADOW.sm },
   menuEdge: { position: 'absolute', top: 0, left: 0, right: 0, height: 1, backgroundColor: COLORS.edgeHighlight },
   iconBox: { width: 44, height: 44, borderRadius: RADIUS.md, justifyContent: 'center', alignItems: 'center', marginBottom: SPACING.sm },

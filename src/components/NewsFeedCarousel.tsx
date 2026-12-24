@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Dimensions, Modal } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../constants/theme';
-import { NewsPost, subscribeToNewsFeed } from '../utils/firebase';
+import { NewsPost, subscribeToNewsFeed, getServerNow, syncServerClock } from '../utils/firebase';
+import { isInWindow } from '../utils/newsWindow';
 
 const CARD_WIDTH = Math.round(Dimensions.get('window').width * 0.8);
 const CARD_HEIGHT = Math.round(CARD_WIDTH * 1.1);
@@ -14,7 +15,17 @@ export default function NewsFeedCarousel() {
   const [posts, setPosts] = useState<NewsPost[]>([]);
   const [open, setOpen] = useState<NewsPost | null>(null);
 
-  useEffect(() => subscribeToNewsFeed((all) => setPosts(all.filter((p) => p.status === 'published'))), []);
+  const [all, setAll] = useState<NewsPost[]>([]);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => { syncServerClock(); return subscribeToNewsFeed(setAll); }, []);
+  // Re-check the Start / End dates every minute so posters appear and
+  // disappear without the user reopening the app.
+  useEffect(() => { const id = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(id); }, []);
+  useEffect(() => {
+    const now = getServerNow();
+    setPosts(all.filter((p) => p.status === 'published' && isInWindow(p, now)));
+  }, [all, tick]);
 
   return (
     <View style={s.wrap}>

@@ -1,5 +1,6 @@
 ﻿import 'react-native-gesture-handler';
 import React, { useEffect, useState } from "react";
+import { initAds } from "./src/ads/AdService";
 import { View, Text, StyleSheet, Animated } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -24,6 +25,7 @@ import LiveViewScreen from "./src/screens/match/LiveViewScreen";
 import LiveStreamScreen from "./src/screens/match/LiveStreamScreen";
 import MyLiveStreamsScreen from "./src/screens/match/MyLiveStreamsScreen";
 import StreamingPlansScreen from "./src/screens/match/StreamingPlansScreen";
+import MyPurchasesScreen from "./src/screens/broadcast/MyPurchasesScreen";
 import PublicMatchScreen from "./src/screens/match/PublicMatchScreen";
 import ProfileScreen from "./src/screens/settings/ProfileScreen";
 import ProfileEditScreen from "./src/screens/settings/ProfileEditScreen";
@@ -46,6 +48,7 @@ import StreamingDashboardScreen from "./src/screens/match/StreamingDashboardScre
 import ThemeSelectorScreen from "./src/screens/match/ThemeSelectorScreen";
 import CameraModeScreen from "./src/screens/match/CameraModeScreen";
 import TournamentInvitePreviewScreen from "./src/screens/tournament/TournamentInvitePreviewScreen";
+import CaptainSquadScreen from "./src/screens/tournament/CaptainSquadScreen";
 
 
 
@@ -88,6 +91,7 @@ function SplashScreen() {
 }
 
 export default function App() {
+  useEffect(() => { initAds(); }, []);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [resumeMatchId, setResumeMatchId] = useState<string | null>(null);
@@ -207,6 +211,7 @@ export default function App() {
         <Stack.Screen name="LiveStream"       component={LiveStreamScreen} />
         <Stack.Screen name="MyLiveStreams"    component={MyLiveStreamsScreen} />
         <Stack.Screen name="StreamingPlans"   component={StreamingPlansScreen} />
+        <Stack.Screen name="MyPurchases"      component={MyPurchasesScreen} />
         <Stack.Screen name="StreamingDashboard" component={StreamingDashboardScreen} />
         <Stack.Screen name="ThemeSelector" component={ThemeSelectorScreen} />
         <Stack.Screen name="CameraMode"    component={CameraModeScreen} />
@@ -239,6 +244,7 @@ export default function App() {
         <Stack.Screen name="TournamentLeaderboard" component={TournamentLeaderboardScreen} />
         <Stack.Screen name="JoinAsCaptain" component={JoinAsCaptainScreen} />
         <Stack.Screen name="TournamentInvitePreview" component={TournamentInvitePreviewScreen} />
+        <Stack.Screen name="CaptainSquad" component={CaptainSquadScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

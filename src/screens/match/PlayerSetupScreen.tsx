@@ -78,7 +78,10 @@ export default function PlayerSetupScreen({ route, navigation }: any) {
           {tossWinner && tossChoice && (
             <View style={st.tossResult}>
               <Text style={st.tossResultText}>
-                {tossWinner} won toss and chose to {tossChoice}.
+                {tossWinner} won the toss and elected to {tossChoice.toLowerCase()}.
+              </Text>
+              <Text style={st.tossResultText}>
+                {tossChoice === "Bat" ? tossWinner : (tossWinner === team1 ? team2 : team1)} will bat first.
               </Text>
             </View>
           )}

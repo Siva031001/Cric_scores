@@ -120,7 +120,13 @@ export interface WicketAction {
    * anything the batters ran) — the wicket does not additionally consume
    * runsCompleted on top of it.
    */
-  illegalDelivery?: { type: 'WIDE' | 'NO_BALL'; totalRuns: number };
+  illegalDelivery?: {
+    type: 'WIDE' | 'NO_BALL';
+    totalRuns: number;
+    /** No-ball only: whose the runs beyond the penalty are. Absent keeps the
+     *  older behaviour (all counted as no-ball extras). Wides are always extras. */
+    attribution?: RunAttribution;
+  };
 }
 
 export interface PenaltyAction {
@@ -647,11 +653,18 @@ export const deriveEvent = (
         const penalty = illegal.type === 'WIDE' ? rules.widePenaltyRuns : rules.noBallPenaltyRuns;
         illegalTotal = assertRunRange(assertInt(illegal.totalRuns, 'Total runs'), 'Total runs', penalty);
         if (illegal.type === 'WIDE') wideExtra = illegalTotal;
+        else if (illegal.attribution) noBallExtra = penalty;
         else noBallExtra = illegalTotal;
       }
       const beyondPenalty = illegal
         ? illegalTotal - (illegal.type === 'WIDE' ? rules.widePenaltyRuns : rules.noBallPenaltyRuns)
         : 0;
+      // No-ball + run out with an attribution: the runs beyond the penalty
+      // belong to the batter, byes or leg byes, exactly like a plain no-ball.
+      const nbAttr = illegal && illegal.type === 'NO_BALL' ? illegal.attribution : undefined;
+      const nbBatterRuns = nbAttr === 'BATTER' ? beyondPenalty : 0;
+      const nbBye = nbAttr === 'BYE' ? beyondPenalty : 0;
+      const nbLegBye = nbAttr === 'LEG_BYE' ? beyondPenalty : 0;
       const runOutCrossed = (illegal ? beyondPenalty : runsCompleted) % 2 !== 0;
       const identityIsStriker = playerOutId === state.strikerId;
       const inferredEndOut: CreaseSlot = identityIsStriker === !runOutCrossed ? 'striker' : 'nonStriker';
@@ -664,18 +677,18 @@ export const deriveEvent = (
         // Neither a wide nor a no-ball's automatic penalty is "faced" by
         // the batter in the sense that matters for balls-faced stats —
         // matches the standalone WIDE/NO_BALL actions' own convention.
-        batterFacedBall: !illegal,
+        batterFacedBall: !illegal || illegal.type === 'NO_BALL',
         // Runs completed before a run out belong to the batter who faced it
         // — only meaningful on a legal delivery; an illegal delivery's runs
         // are extras (wide/no-ball), never the batter's own.
-        batterRuns: runAttribution === 'BATTER' ? runsCompleted : 0,
+        batterRuns: illegal ? nbBatterRuns : runAttribution === 'BATTER' ? runsCompleted : 0,
         totalRuns: illegal ? illegalTotal : runsCompleted,
         // Same "runs run beyond the automatic penalty decide strike
         // rotation" rule the standalone WIDE/NO_BALL actions use.
         crossingRuns: illegal ? beyondPenalty : runsCompleted,
         runType: (illegal ? beyondPenalty : runsCompleted) > 0 ? 'RUNNING' : 'NONE',
         boundary: 0,
-        extras: { wide: wideExtra, noBall: noBallExtra, bye: byeRuns, legBye: legByeRuns, penalty: 0 },
+        extras: { wide: wideExtra, noBall: noBallExtra, bye: byeRuns + nbBye, legBye: legByeRuns + nbLegBye, penalty: 0 },
         freeHitAfter: illegal
           ? illegal.type === 'NO_BALL'
             ? rules.freeHitAfterNoBall

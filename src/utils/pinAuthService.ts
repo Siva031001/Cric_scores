@@ -1,3 +1,4 @@
+import { friendlyOtpError } from './otpErrors';
 // ── PIN Auth Service ──────────────────────────────────────────
 // Handles phone+PIN account creation/login and single-active-device
 // session enforcement, backed by Firebase Realtime Database.
@@ -242,14 +243,9 @@ export const startForgotPasswordOtp = async (phone: string) => {
     await recordOtpSent(key);
     return { success: true, confirmation };
   } catch (e: any) {
-    console.warn('Phone OTP send failed:', e?.code, e?.message);
-    const code = e?.code ?? '';
-    let msg = 'Could not send OTP. Check the number and try again.';
-    if (code.includes('billing-not-enabled')) msg = 'SMS service is not enabled for this app yet. Please contact support.';
-    else if (code.includes('too-many-requests')) msg = 'Too many attempts. Please try again later.';
-    else if (code.includes('invalid-phone-number')) msg = 'Invalid phone number format.';
-    else if (code.includes('quota-exceeded')) msg = 'SMS quota exceeded for today. Please try again tomorrow.';
-    return { success: false, error: msg };
+    // Log the error code only — never the phone number or message text.
+    console.warn('Phone OTP send failed:', e?.code);
+    return { success: false, error: friendlyOtpError(e) };
   }
 };
 

@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { claimCaptainInvite } from '../../utils/captainSquadApi';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
 import Card from '../../components/Card';
@@ -71,16 +72,16 @@ export default function TournamentInvitePreviewScreen({ route, navigation }: any
 
         <TouchableOpacity
           style={s.confirmBtn}
-          onPress={() =>
-            navigation.navigate('CreateTeam', {
-              captainInviteMode: true,
-              inviteTournamentId: inviteResult.tournamentId,
-              inviteTeamId: inviteResult.teamId,
-              inviteTeamName: inviteResult.teamName,
-            })
-          }
+          onPress={async () => {
+            try {
+              await claimCaptainInvite(inviteResult.tournamentId, inviteResult.teamId);
+              navigation.replace('CaptainSquad', { tournamentId: inviteResult.tournamentId, teamId: inviteResult.teamId });
+            } catch (e: any) {
+              Alert.alert('Could not join', e?.message ?? 'Please try again.');
+            }
+          }}
         >
-          <Text style={s.confirmBtnTxt}>Continue — Add My Team's Players</Text>
+          <Text style={s.confirmBtnTxt}>Continue — Manage My Squad</Text>
         </TouchableOpacity>
 
         <View style={{ height: 40 }} />

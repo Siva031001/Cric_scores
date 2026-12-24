@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
 import { View, Text, TouchableOpacity, Pressable, StyleSheet, Alert, ScrollView, Share, ActivityIndicator, Modal, TextInput } from "react-native";
-import { WebView } from "react-native-webview";
 import { subscribeToMatch, updateMatch } from "../../utils/firebase";
 // Only formatting and stat-map helpers remain from the old module. The
 // scoring functions (processBall, undoLastBall, getStrikeRotationRuns,
@@ -111,6 +110,7 @@ export default function ScoringScreen({ route, navigation }: any) {
   const [runOutEndSelected, setRunOutEndSelected] = useState<"striker"|"nonStriker"|null>(null);
   const [showRunOutRuns, setShowRunOutRuns] = useState(false);
   const [runOutRuns, setRunOutRuns] = useState(0);
+  const [runOutDelivery, setRunOutDelivery] = useState<"NORMAL"|"WIDE"|"NO_BALL">("NORMAL");
   const [showRunOutAttr, setShowRunOutAttr] = useState(false);
   const [runOutAttr, setRunOutAttr] = useState<"BATTER"|"BYE"|"LEG_BYE">("BATTER");
   // Set when the run out was started from B / LB mode: the runs are already known to be byes / leg byes.
@@ -134,12 +134,6 @@ export default function ScoringScreen({ route, navigation }: any) {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [showInningsEnd, setShowInningsEnd] = useState(false);
   const [inningsData, setInningsData] = useState<any>(null);
-  const [isLive, setIsLive] = useState(false);
-  const [showStreamModal, setShowStreamModal] = useState(false);
-  const [streamUrlInput, setStreamUrlInput] = useState("");
-  const [streamUrl, setStreamUrl] = useState("");
-  const [isStreaming, setIsStreaming] = useState(false);
-  const [showVideoOverlay, setShowVideoOverlay] = useState(false);
   const [showScorecardModal, setShowScorecardModal] = useState(false);
 
   // ── Engine-backed UI state ─────────────────────────────────
@@ -187,8 +181,6 @@ export default function ScoringScreen({ route, navigation }: any) {
   const unsub = subscribeToMatch(matchId, (data: any) => {
     setMatch(data);
     setLoading(false);
-    if (data?.isLive !== undefined) setIsLive(data.isLive);
-    if (data?.streamUrl) { setStreamUrl(data.streamUrl); setIsStreaming(data.isStreaming ?? false); }
 
     // Lets App.tsx send the scorer straight back into THIS match after an
     // app kill/relaunch, instead of leaving them to hunt for "Continue" on
@@ -225,8 +217,6 @@ useFocusEffect(
       const data = snap.val();
       if (data) {
         setMatch(data);
-        if (data?.isLive !== undefined) setIsLive(data.isLive);
-        if (data?.streamUrl) { setStreamUrl(data.streamUrl); setIsStreaming(data.isStreaming ?? false); }
       }
     });
   }, [matchId])
@@ -417,36 +407,6 @@ useEffect(() => {
     }
   };
 
-  const toggleLive = async () => {
-    const newVal = !isLive;
-    setIsLive(newVal);
-    await updateMatch(matchId, { isLive: newVal, status: newVal ? "live" : "paused" });
-  };
-
-  const handleAddStream = async () => {
-    if (!streamUrlInput.trim()) { Alert.alert("Error", "Please enter a stream URL"); return; }
-    setStreamUrl(streamUrlInput.trim());
-    setIsStreaming(true);
-    setShowStreamModal(false);
-    await updateMatch(matchId, { streamUrl: streamUrlInput.trim(), isStreaming: true });
-    Alert.alert("Stream Added!", "Your live stream is now linked to this match.");
-  };
-
-  const handleStopStream = async () => {
-    setIsStreaming(false);
-    setStreamUrl("");
-    setShowVideoOverlay(false);
-    await updateMatch(matchId, { isStreaming: false, streamUrl: "" });
-  };
-
-  const handleShareMatch = async () => {
-    const msg = "Watch LIVE: " + match.team1 + " vs " + match.team2 +
-      "\nMatch ID: " + matchId +
-      (streamUrl ? "\nStream: " + streamUrl : "") +
-      "\nOpen CricketScorer app → Live Match → Enter ID: " + matchId;
-    await Share.share({ message: msg });
-  };
-
   // ── Scoring actions ──────────────────────────────────────────
   // Each handler describes only what the scorer indicated. No cricket rule
   // is applied here.
@@ -590,7 +550,7 @@ useEffect(() => {
     setShowRunOutRuns(false);
     // Who the completed runs belong to only matters when some were run — and
     // it is already known when this started from B / LB mode.
-    if (runs > 0 && !presetAttr) setShowRunOutAttr(true);
+    if (runs > 0 && !presetAttr && runOutDelivery !== "WIDE") setShowRunOutAttr(true);
     else setShowRunOutFielder(true);
   };
 
@@ -604,15 +564,22 @@ useEffect(() => {
     setShowRunOutFielder(false);
     const outId =
       runOutWhoSelected === "nonStriker" ? inn?.nonStrikerId : inn?.strikerId;
+    // Wide / no-ball + run out: the engine takes the TOTAL for the ball
+    // (1 penalty run + the completed runs).
+    const illegalDelivery = runOutDelivery === "NORMAL" ? undefined : {
+      type: runOutDelivery,
+      totalRuns: 1 + runOutRuns,
+      ...(runOutDelivery === "NO_BALL" ? { attribution: runOutAttr } : {}),
+    };
     dispatchAction({
       type: "WICKET",
       dismissal: "RUN_OUT",
       playerOutId: outId,
       endOut: runOutEndSelected ?? undefined,
       fielderName,
-      runsCompleted: runOutRuns,
-      runAttribution: runOutAttr,
+      ...(illegalDelivery ? { illegalDelivery } : { runsCompleted: runOutRuns, runAttribution: runOutAttr }),
     });
+    setRunOutDelivery("NORMAL");
     setRunOutWhoSelected(null);
     setRunOutEndSelected(null);
     setRunOutRuns(0);
@@ -870,12 +837,6 @@ useEffect(() => {
           <Text style={s.headerTitle}>{match.team1} vs {match.team2}</Text>
           <Text style={s.headerMatchId}>Match ID: {matchId}</Text>
         </View>
-        <View style={s.headerRight}>
-          <TouchableOpacity style={[s.liveToggle, !!isLive && s.liveToggleOn]} onPress={toggleLive}>
-            <View style={[s.liveDot, !!isLive && s.liveDotOn]} />
-            <Text style={[s.liveToggleTxt, !!isLive && {color: "#fff"}]}>{isLive ? "LIVE" : "GO LIVE"}</Text>
-          </TouchableOpacity>
-        </View>
         {/* Two-tone accent line — purely decorative, mirrors the shared Header
             component's signature edge so this screen's hand-rolled header
             still reads as part of the same app. */}
@@ -884,30 +845,6 @@ useEffect(() => {
           <View style={[s.headerAccentHalf, { backgroundColor: COLORS.live }]} />
         </View>
       </View>
-
-      {isLive && (
-        <View style={s.streamBar}>
-          {!isStreaming ? (
-            <TouchableOpacity style={s.addStreamBtn} onPress={() => setShowStreamModal(true)}>
-              <Text style={s.addStreamBtnTxt}>Add Stream URL</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={s.streamActiveBar}>
-              <View style={s.streamDot} />
-              <Text style={s.streamActiveTxt} numberOfLines={1}>Streaming: {streamUrl.substring(0, 30)}...</Text>
-              <TouchableOpacity style={s.streamViewBtn} onPress={() => setShowVideoOverlay(true)}>
-                <Text style={s.streamViewBtnTxt}>View</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.streamStopBtn} onPress={handleStopStream}>
-                <Text style={s.streamStopBtnTxt}>Stop</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          <TouchableOpacity onPress={handleShareMatch} style={s.shareMatchBtn}>
-            <Text style={s.shareMatchBtnTxt}>Share ID</Text>
-          </TouchableOpacity>
-        </View>
-      )}
 
       <View style={s.scoreboard}>
         {/* Soft tinted glow behind the scoreboard — decorative only, same
@@ -1247,135 +1184,7 @@ useEffect(() => {
         </View></View>
       </Modal>
 
-      <Modal visible={showStreamModal} transparent animationType="slide">
-        <View style={s.mOverlay}><View style={s.modal}>
-          <Text style={s.mTitle}>Add Live Stream</Text>
-          <Text style={{color: COLORS.textSecondary, fontSize: 13, marginBottom: 16, textAlign: "center"}}>
-            Start a YouTube Live stream first, then paste the URL here
-          </Text>
-          <Text style={{color: COLORS.primary, fontSize: 12, fontWeight: "bold", marginBottom: 6}}>Stream URL</Text>
-          <TextInput
-            style={[s.penInput, {marginBottom: 8, textAlign: "left", fontSize: 14}]}
-            placeholder="https://youtube.com/watch?v=... or RTMP URL"
-            placeholderTextColor={COLORS.textMuted}
-            value={streamUrlInput}
-            onChangeText={setStreamUrlInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <View style={{backgroundColor: COLORS.card2, padding: 12, borderRadius: RADIUS.sm, marginBottom: 16}}>
-            <Text style={{color: COLORS.textSecondary, fontSize: 12, lineHeight: 18}}>
-              How to go live:{"\n"}
-              1. Open YouTube app{"\n"}
-              2. Tap + ? Go Live{"\n"}
-              3. Copy the live stream URL{"\n"}
-              4. Paste it above and tap Add Stream
-            </Text>
-          </View>
-          <View style={s.mBtns}>
-            <TouchableOpacity style={s.cancelBtn} onPress={() => setShowStreamModal(false)}><Text style={s.cancelTxt}>Cancel</Text></TouchableOpacity>
-            <TouchableOpacity style={s.confirmBtn} onPress={handleAddStream}><Text style={s.confirmTxt}>Add Stream</Text></TouchableOpacity>
-          </View>
-        </View></View>
-      </Modal>
 
-      <Modal visible={showVideoOverlay} transparent={false} animationType="slide">
-        <View style={{flex:1, backgroundColor: "#000"}}>
-          <View style={{height: 220, backgroundColor: "#111"}}>
-            {streamUrl ? (
-              <WebView
-                source={{ uri: streamUrl.includes("youtube") || streamUrl.includes("youtu.be")
-                  ? "https://www.youtube.com/embed/" + (streamUrl.match(/(?:v=|youtu\.be\/)([^&?/]+)/)?.[1] ?? "") + "?autoplay=1&playsinline=1"
-                  : streamUrl }}
-                style={{flex:1}}
-                allowsFullscreenVideo
-                javaScriptEnabled
-                domStorageEnabled
-              />
-            ) : (
-              <View style={{flex:1, justifyContent:"center", alignItems:"center"}}>
-                <Text style={{color:"#fff", fontSize:16}}>No stream URL set</Text>
-              </View>
-            )}
-          </View>
-          <View style={{backgroundColor: "rgba(0,0,0,0.92)", padding: 12}}>
-            <View style={{flexDirection:"row", justifyContent:"space-between", alignItems:"center"}}>
-              <View style={{flexDirection:"row", alignItems:"center", gap:6}}>
-                <View style={{width:8,height:8,borderRadius:4,backgroundColor:COLORS.red}} />
-                <Text style={{color:COLORS.red,fontSize:11,fontWeight:"bold"}}>LIVE</Text>
-                <Text style={{color:COLORS.textSecondary,fontSize:11}}>ID: {matchId}</Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowVideoOverlay(false)}>
-                <Text style={{color:COLORS.textSecondary,fontSize:22,fontWeight:"bold"}}>X</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={{color:COLORS.textSecondary,fontSize:11,marginTop:4}}>{match?.team1} vs {match?.team2}</Text>
-            <View style={{flexDirection:"row", justifyContent:"space-between", alignItems:"flex-end", marginTop:6}}>
-              <Text style={{color:"#fff",fontSize:42,fontWeight:"bold"}}>{inn?.runs ?? 0}/{inn?.wickets ?? 0}</Text>
-              <View style={{alignItems:"flex-end"}}>
-                <Text style={{color:COLORS.primary,fontSize:16,fontWeight:"bold"}}>{getOversString(inn?.overs ?? 0, inn?.balls ?? 0)}/{match?.totalOvers} ov</Text>
-                <Text style={{color:COLORS.textSecondary,fontSize:12}}>RR {getRunRate(inn?.runs ?? 0, inn?.overs ?? 0, inn?.balls ?? 0)}</Text>
-                {tgt && <Text style={{color:COLORS.red,fontSize:12}}>Need {Math.max(0,tgt-(inn?.runs??0))}</Text>}
-              </View>
-            </View>
-            <View style={{flexDirection:"row", justifyContent:"space-between", marginTop:8}}>
-              <View style={{flex:1}}>
-                <Text style={{color:"#fff",fontSize:13,fontWeight:"bold"}}>* {getName(batP, inn?.strikerId)}</Text>
-                {ss && <Text style={{color:COLORS.primary,fontSize:12}}>{ss.runs}({ss.balls})</Text>}
-              </View>
-              <View style={{flex:1, alignItems:"flex-end"}}>
-                <Text style={{color:COLORS.textSecondary,fontSize:13}}>{getName(bolP, inn?.currentBowlerId)}</Text>
-                {bws && <Text style={{color:COLORS.textSecondary,fontSize:12}}>{bws.overs}.{bws.balls}-{bws.runs}-{bws.wickets}</Text>}
-              </View>
-            </View>
-            {(inn?.ballHistory?.length ?? 0) > 0 && (
-              <View style={{flexDirection:"row", gap:4, marginTop:8, flexWrap:"wrap"}}>
-                {[...(inn.ballHistory ?? [])].slice(-6).map((b: any, i: number) => (
-                  <View key={i} style={{width:28,height:28,borderRadius:14,
-                    backgroundColor: b.result==="W"?COLORS.red:b.result==="4"?COLORS.blue:b.result==="6"?COLORS.yellow:COLORS.card2,
-                    justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:COLORS.border}}>
-                    <Text style={{color:"#fff",fontSize:9,fontWeight:"bold"}}>{b.result?.length>3?b.result.slice(0,3):b.result}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-          <ScrollView style={{flex:1, backgroundColor: COLORS.background}} showsVerticalScrollIndicator={false}>
-            {byeBanner}
-            <View style={{flexDirection:"row", margin:12, gap:6}}>
-              {QUICK_RUNS.map(r => (
-                <TouchableOpacity key={r} style={[s.runBtn, {height:56}, r===4 && s.rb4, r===6 && s.rb6]}
-                  onPress={() => handleRunTap(r)} disabled={!!(saving || matchCompleted)}>
-                  <Text style={[s.runBtnTxt, {fontSize:22}]}>{r}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={{flexDirection:"row", marginHorizontal:12, gap:6, marginBottom:12}}>
-              {[
-                {label:"WD", onPress:()=>setShowWDRuns(true), color:COLORS.orange},
-                {label:"NB", onPress:()=>setShowNBRuns(true), color:COLORS.purple},
-                {label:"B", onPress:()=>setByeMode(byeMode==="B"?null:"B"), color:byeMode==="B"?COLORS.blue:COLORS.card2},
-                {label:"LB", onPress:()=>setByeMode(byeMode==="LB"?null:"LB"), color:byeMode==="LB"?COLORS.blue:COLORS.card2},
-                {label:"OUT", onPress:()=>setShowWicket(true), color:COLORS.red},
-                {label:"PTY", onPress:()=>setShowPTY(true), color:COLORS.card2},
-              ].map(btn => (
-                <TouchableOpacity key={btn.label} style={{flex:1,height:44,backgroundColor:btn.color,borderRadius:RADIUS.sm,justifyContent:"center",alignItems:"center",borderWidth:1,borderColor:COLORS.border}}
-                  onPress={btn.onPress} disabled={!!(saving || matchCompleted)}>
-                  <Text style={{color:"#fff",fontSize:12,fontWeight:"bold"}}>{btn.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={{flexDirection:"row",marginHorizontal:12,gap:8,marginBottom:20}}>
-              <TouchableOpacity style={{flex:1,padding:10,backgroundColor:COLORS.card,borderRadius:RADIUS.md,alignItems:"center",borderWidth:1,borderColor:COLORS.border}} onPress={handleUndo}>
-                <Text style={{color:COLORS.text,fontWeight:"bold"}}>Undo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={{flex:1,padding:10,backgroundColor:COLORS.primary,borderRadius:RADIUS.md,alignItems:"center"}} onPress={() => setShowVideoOverlay(false)}>
-                <Text style={{color:"#fff",fontWeight:"bold"}}>Back</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        </View>
-      </Modal>
 
       <Modal visible={showOpenerSelect} transparent animationType="slide">
         <View style={s.mOverlay}><View style={s.modal}>
@@ -1449,12 +1258,23 @@ useEffect(() => {
       <Modal visible={showRunOutRuns} transparent animationType="slide">
         <View style={s.mOverlay}><View style={s.modal}>
           <Text style={s.mTitle}>{presetAttr === "LEG_BYE" ? "How many leg byes were completed?" : presetAttr === "BYE" ? "How many byes were completed?" : "How many runs were completed?"}</Text>
-          {(presetAttr ? [1, 2, 3] : [0, 1, 2, 3]).map((n) => (
+          {!presetAttr && (
+            <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginBottom: 12 }}>
+              {([["NORMAL", "Normal"], ["WIDE", "Wide"], ["NO_BALL", "No Ball"]] as const).map(([k, label]) => (
+                <TouchableOpacity key={k}
+                  style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.yellow, backgroundColor: runOutDelivery === k ? COLORS.yellow : COLORS.card2 }}
+                  onPress={() => setRunOutDelivery(k)}>
+                  <Text style={{ color: runOutDelivery === k ? "#000" : COLORS.text, fontWeight: "bold" }}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {(presetAttr ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5]).map((n) => (
             <TouchableOpacity key={n} style={[s.endBtn, { borderColor: COLORS.yellow, marginBottom: 10 }]} onPress={() => handleRunOutRunsSelect(n)}>
               <Text style={s.endBtnTxt}>{n} run{n === 1 ? '' : 's'}</Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutRuns(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setPresetAttr(null); }}>
+          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutRuns(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setPresetAttr(null); setRunOutDelivery("NORMAL"); }}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>

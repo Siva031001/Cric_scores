@@ -3,13 +3,16 @@ import { onValue, ref, get } from 'firebase/database';
 import { db, ensureSignedIn } from './firebase';
 import Ticker from './Ticker';
 import { mergeConfig, DEFAULT_CONFIG } from './config';
+import { SAMPLE_MATCH } from './sampleMatch';
 
 // URL forms:
 //   ?t=<token>            permanent link made in the app's Ticker Studio. The
 //                         look (template, colours, language…) is read live from
 //                         overlays/<token>, so changing it needs no new link.
 //   ?m=<matchId>&theme=…  the older link style; still works.
-//   &preview=1&cfg=<b64>  the app's live preview — settings come from the URL.
+//   ?demo=1&cfg=<b64>     FREE preview with sample data (no database, no plan needed).
+// Production links need ?t=<token>; the old ?m=<matchId> link style is switched off
+// because it gave live data to anyone, with no plan.
 function decodeCfg(b64) {
   try {
     const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
@@ -25,6 +28,7 @@ function readQueryParams() {
   const hidden = (p.get('hide') || '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
     token: (p.get('t') || '').trim(),
+    demo: p.get('demo') === '1',
     matchId: (p.get('m') || p.get('matchId') || '').trim(),
     cfg: p.get('cfg') ? decodeCfg(p.get('cfg')) : null,
     lang: p.get('lang') || null,
@@ -45,7 +49,7 @@ const Note = ({ children }) => (
 
 export default function App() {
   const [params] = useState(readQueryParams);
-  const { token, cfg, lang, legacy, view, inn } = params;
+  const { token, cfg, lang, legacy, view, inn, demo } = params;
   const [record, setRecord] = useState(null); // overlays/<token>
   const [recordStatus, setRecordStatus] = useState(token ? 'loading' : 'none');
   const [match, setMatch] = useState(null);
@@ -60,7 +64,7 @@ export default function App() {
   const [authed, setAuthed] = useState(false);
   const [authFailed, setAuthFailed] = useState(false);
 
-  const matchId = (token ? record?.matchId : params.matchId) || '';
+  const matchId = demo ? '' : (token ? record?.matchId : '') || '';
 
   useEffect(() => {
     let alive = true;
@@ -118,8 +122,12 @@ export default function App() {
     get(ref(db, 'tournaments/' + match.tournamentId + '/name')).then((s) => setTournamentName(s.val() || '')).catch(() => {});
   }, [match?.tournamentId, authed]);
 
-  if (!token && !params.matchId) {
-    return <Note>Add ?t=&lt;overlay token&gt; to this URL. Create one in the app: Settings → Live Score Ticker.</Note>;
+  if (!token && !demo) {
+    return <Note>Use the overlay link from the Cric Scores app: Live Stream → Live Score Broadcast.</Note>;
+  }
+  if (demo) {
+    const demoConfig = mergeConfig(lang ? { ...(cfg ?? DEFAULT_CONFIG), lang } : (cfg ?? DEFAULT_CONFIG));
+    return <Ticker match={SAMPLE_MATCH} config={demoConfig} tournamentName="Sample Cup" view={view} inn={inn} connectionLost={false} />;
   }
   if (token && recordStatus === 'missing') return <Note>Overlay link not found.</Note>;
   if (token && record?.active === false) return null; // owner switched this overlay off

@@ -8,6 +8,9 @@ admin.initializeApp();
 // For cost control, caps concurrent container scaling per function.
 setGlobalOptions({ maxInstances: 10 });
 
+// Broadcast plan payments (Razorpay). See functions/payments/index.js.
+Object.assign(exports, require("./payments"));
+
 // Mints an auth token bound to a STABLE uid derived from the phone number,
 // not a random anonymous uid. Same phone -> same uid -> same custom token
 // subject, on every device.
