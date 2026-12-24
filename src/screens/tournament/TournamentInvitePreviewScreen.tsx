@@ -1,26 +1,12 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
 import Card from '../../components/Card';
 import AppIcon from '../../components/AppIcon';
-import { claimCaptainInvite } from '../../utils/captainSquadApi';
 
 export default function TournamentInvitePreviewScreen({ route, navigation }: any) {
   const { preview, inviteResult } = route.params ?? {};
-  const [claiming, setClaiming] = useState(false);
-
-  // Claiming records this captain on the invite (on the server). After that the captain manages
-  // the assigned team's squad directly. No separate team is created.
-  const continueAsCaptain = async () => {
-    setClaiming(true);
-    try {
-      await claimCaptainInvite(inviteResult.tournamentId, inviteResult.teamId, inviteResult.inviteCode);
-      navigation.replace('CaptainSquad', { tournamentId: inviteResult.tournamentId, teamId: inviteResult.teamId });
-    } catch (e: any) {
-      Alert.alert('Could not join', e?.message ?? 'Please try again.');
-    } finally { setClaiming(false); }
-  };
   const otherTeams = (preview?.teams ?? []).filter((team: any) => team.teamName !== inviteResult?.teamName);
 
   if (!preview) {
@@ -85,10 +71,16 @@ export default function TournamentInvitePreviewScreen({ route, navigation }: any
 
         <TouchableOpacity
           style={s.confirmBtn}
-          disabled={claiming}
-          onPress={continueAsCaptain}
+          onPress={() =>
+            navigation.navigate('CreateTeam', {
+              captainInviteMode: true,
+              inviteTournamentId: inviteResult.tournamentId,
+              inviteTeamId: inviteResult.teamId,
+              inviteTeamName: inviteResult.teamName,
+            })
+          }
         >
-          <Text style={s.confirmBtnTxt}>{claiming ? 'Joining…' : "Continue — Manage My Team's Squad"}</Text>
+          <Text style={s.confirmBtnTxt}>Continue — Add My Team's Players</Text>
         </TouchableOpacity>
 
         <View style={{ height: 40 }} />

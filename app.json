@@ -1,8 +1,4 @@
 {
   "name": "CricketScorer",
-  "displayName": "CricketScorer",
-  "react-native-google-mobile-ads": {
-    "android_app_id": "ca-app-pub-3320526052532254~3101013776",
-    "delay_app_measurement_init": true
-  }
+  "displayName": "CricketScorer"
 }

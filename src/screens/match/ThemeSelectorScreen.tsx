@@ -10,8 +10,24 @@ import AppIcon from '../../components/AppIcon';
 export default function ThemeSelectorScreen({ route, navigation }: any) {
   const { matchId, match, currentThemeId } = route.params ?? {};
 
-  // Every theme is included in every plan, so none is locked.
-  const handleSelect = async (themeId: string) => {
+  const handleSelect = async (themeId: string, isPremium: boolean) => {
+    // NOTE: this is a client-side-only gate — it just blocks the UI action.
+    // Nothing server-side stops a modified/patched client from writing
+    // streamThemeId directly. Real enforcement would need a matching
+    // server-side check (e.g. a Firebase security rule restricting writes
+    // to matches/{matchId}/streamThemeId, or a Cloud Function) once there's
+    // an actual entitlement/payment system to check against.
+    if (isPremium) {
+      Alert.alert(
+        'Premium Theme',
+        'This theme is part of the Premium pack. Unlock it from Streaming Plans.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'View Plans', onPress: () => navigation.navigate('StreamingPlans') },
+        ]
+      );
+      return;
+    }
     await updateMatch(matchId, { streamThemeId: themeId });
     navigation.goBack();
   };
@@ -24,7 +40,7 @@ export default function ThemeSelectorScreen({ route, navigation }: any) {
           <TouchableOpacity
             key={theme.id}
             style={[s.themeCard, currentThemeId === theme.id && s.themeCardActive]}
-            onPress={() => handleSelect(theme.id)}
+            onPress={() => handleSelect(theme.id, theme.isPremium)}
             activeOpacity={0.85}
           >
             <View pointerEvents="none" style={s.themeCardEdge} />
@@ -33,7 +49,14 @@ export default function ThemeSelectorScreen({ route, navigation }: any) {
             </View>
             <View style={[s.themeFooter, currentThemeId === theme.id && s.themeFooterActive]}>
               <Text style={s.themeName}>{theme.name}</Text>
-              {currentThemeId === theme.id ? <View style={s.freeTag}><Text style={s.freeTagTxt}>Selected</Text></View> : null}
+              {theme.isPremium ? (
+                <View style={s.premiumTag}>
+                  <AppIcon emoji="🔒" size={11} color={COLORS.yellow} />
+                  <Text style={s.premiumTagTxt}>Premium</Text>
+                </View>
+              ) : (
+                <View style={s.freeTag}><Text style={s.freeTagTxt}>Free</Text></View>
+              )}
             </View>
           </TouchableOpacity>
         ))}

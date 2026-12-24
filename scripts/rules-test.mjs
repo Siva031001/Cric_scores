@@ -245,87 +245,26 @@ const run = async () => {
     mustWork('owner deletes own poster', await del('newsFeed/n1', vTok));
   }
 
-  // ── Broadcast: overlays, feed, plans, payments, refunds (server writes, owner reads) ──
+  // ── Live-stream overlay links: only the match's scorer manages them ──
   {
-    const vTok = await tokenFor(VICTIM_UID);     // owner of the overlay and purchases
-    const aTok = await tokenFor(ATTACKER_UID);   // another signed-in user
-    const OWNER_UID = 'phone_9990004444';
-    const ownerTok = await tokenFor(OWNER_UID);  // the app owner (admin)
-    await write(`admins/${OWNER_UID}`, 'admin', true);
-    // Seed as the emulator superuser (stands in for the Cloud Functions).
-    await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA', 'admin', { token: 'tokA', matchId: 'm_victim', ownerUid: VICTIM_UID, active: true, config: { template: 'classic' } });
-    await write('overlaysByMatch/m_victim', 'admin', { token: 'tokAAAAAAAAAAAAAAAAAAAAAAAA', ownerUid: VICTIM_UID });
-    await write(`overlaysByUser/${VICTIM_UID}`, 'admin', { tokAAAAAAAAAAAAAAAAAAAAAAAA: true });
-    await write('overlayFeed/tokAAAAAAAAAAAAAAAAAAAAAAAA', 'admin', { team1: 'A', team2: 'B' });
-    await write(`entitlements/${VICTIM_UID}/e1`, 'admin', { id: 'e1', type: 'TIME', status: 'ACTIVE', expiresAtMs: 9999999999999 });
-    await write('payments/P1', 'admin', { uid: VICTIM_UID, planId: 'ONE_WEEK', status: 'ACTIVATED' });
-    await write(`paymentsByUser/${VICTIM_UID}/P1`, 'admin', true);
-    await write('invoices/P1', 'admin', { uid: VICTIM_UID, number: 'CS-2026-000001' });
-    await write('refunds/R1', 'admin', { uid: VICTIM_UID, internalId: 'P1', status: 'REQUESTED' });
-    await write(`refundsByUser/${VICTIM_UID}/R1`, 'admin', true);
-    await write('config/broadcastPlans', 'admin', { ONE_WEEK: { pricePaise: 69900 } });
-    await write('config/tax', 'admin', { mode: 'RECEIPT' });
-
-    console.log('\nBroadcast access control');
-    // No one can make themselves a plan, a payment, a refund or a link from the phone.
-    attack('user grants themselves an entitlement', await write(`entitlements/${ATTACKER_UID}/x`, aTok, { id: 'x', type: 'TIME', status: 'ACTIVE', expiresAtMs: 9999999999999 }));
-    attack('user extends their own entitlement', await patch(`entitlements/${VICTIM_UID}/e1`, vTok, { expiresAtMs: 99999999999999 }));
-    attack('user writes a payment record', await write('payments/P9', aTok, { uid: ATTACKER_UID, status: 'ACTIVATED' }));
-    attack('user marks their own payment as paid', await patch('payments/P1', vTok, { status: 'ACTIVATED' }));
-    attack('user writes an invoice', await write('invoices/P9', aTok, { uid: ATTACKER_UID }));
-    attack('user approves their own refund', await patch('refunds/R1', vTok, { status: 'APPROVED' }));
-    attack('user creates a refund request directly', await write('refunds/R9', aTok, { uid: ATTACKER_UID, status: 'REQUESTED' }));
-    attack('user creates a production overlay by hand', await write('overlays/tokBBBBBBBBBBBBBBBBBBBBBBBB', aTok, { token: 'x', matchId: 'm_victim', ownerUid: ATTACKER_UID, active: true, config: { template: 'classic' } }));
-    attack('user writes the overlay feed', await write('overlayFeed/tokAAAAAAAAAAAAAAAAAAAAAAAA', aTok, { team1: 'fake' }));
-    attack('user edits the plan prices', await write('config/broadcastPlans', vTok, { ONE_WEEK: { pricePaise: 1 } }));
-    attack('user reads the tax / seller settings', await read('config/tax', vTok));
-    attack('user points the overlay at another match', await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA/matchId', vTok, 'm_other'));
-    // Reading: only your own records.
-    attack('other user reads my payment', await read('payments/P1', aTok));
-    attack('other user reads my invoice', await read('invoices/P1', aTok));
-    attack('other user reads my entitlements', await read(`entitlements/${VICTIM_UID}`, aTok));
-    attack('other user reads my purchase list', await read(`paymentsByUser/${VICTIM_UID}`, aTok));
-    attack('other user reads my refund', await read('refunds/R1', aTok));
-    attack('regular user lists all refunds', await read('refunds', aTok));
-    attack('other user reads my overlay index', await read(`overlaysByUser/${VICTIM_UID}`, aTok));
-    attack('other user reads the match link index', await read('overlaysByMatch/m_victim', aTok));
-    attack('signed-out caller reads the overlay feed', await read('overlayFeed/tokAAAAAAAAAAAAAAAAAAAAAAAA', null));
-    attack('nobody can list all overlays', await read('overlays', vTok));
-    attack('nobody can list the whole feed', await read('overlayFeed', aTok));
-    attack('the webhook de-dup records are private', await read('webhookEvents', vTok));
-    attack('invoice counters are private', await read('counters', vTok));
-    // The things the app really does.
-    mustWork('owner reads their payment', await read('payments/P1', vTok));
-    mustWork('owner reads their invoice', await read('invoices/P1', vTok));
-    mustWork('owner reads their entitlements', await read(`entitlements/${VICTIM_UID}`, vTok));
-    mustWork('owner reads their purchase list', await read(`paymentsByUser/${VICTIM_UID}`, vTok));
-    mustWork('owner reads their refund', await read('refunds/R1', vTok));
-    mustWork('owner reads the match link index', await read('overlaysByMatch/m_victim', vTok));
-    mustWork('the overlay page reads a feed by link (signed in)', await read('overlayFeed/tokAAAAAAAAAAAAAAAAAAAAAAAA', aTok));
-    mustWork('the overlay page reads a link record by link', await read('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA', aTok));
-    mustWork('owner changes the look of their overlay', await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA/config', vTok, { template: 'minimal' }));
-    mustWork('owner switches their overlay off', await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA/active', vTok, false));
-    attack('other user changes the look of my overlay', await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA/config', aTok, { template: 'minimal' }));
-    attack('other user switches my overlay off', await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA/active', aTok, false));
-    attack('look change with no template is rejected', await write('overlays/tokAAAAAAAAAAAAAAAAAAAAAAAA/config', vTok, { font: 'sans' }));
-    mustWork('the app owner lists refund requests to review', await read('refunds', ownerTok));
-    mustWork('the app owner reads a payment to review it', await read('payments/P1', ownerTok));
-    attack('even the owner cannot write a refund status from the phone (the server does)', await patch('refunds/R1', ownerTok, { status: 'APPROVED' }));
-  }
-
-  // ── Rewarded-ad rewards: written only by the server after Google's signed callback ──
-  {
-    const vTok = await tokenFor(VICTIM_UID);
+    const vTok = await tokenFor(VICTIM_UID);   // scorer of m_victim
     const aTok = await tokenFor(ATTACKER_UID);
-    await write(`userRewards/${VICTIM_UID}/enhanced_pdf_export_unlock__M1`, 'admin', { action: 'enhanced_pdf_export_unlock', ref: 'M1', expiresAtMs: 9999999999999 });
-    await write('adRewardTransactions/tx-1', 'admin', { uid: VICTIM_UID });
-    console.log('\nAd rewards');
-    attack('user gives themselves a reward', await write(`userRewards/${ATTACKER_UID}/historical_report_unlock__lifetime`, aTok, { action: 'historical_report_unlock', expiresAtMs: 9999999999999 }));
-    attack('user extends their own reward', await patch(`userRewards/${VICTIM_UID}/enhanced_pdf_export_unlock__M1`, vTok, { expiresAtMs: 99999999999999 }));
-    attack('other user reads my rewards', await read(`userRewards/${VICTIM_UID}`, aTok));
-    attack('user reads the reward transaction log', await read('adRewardTransactions', vTok));
-    attack('user clears a transaction so it can be replayed', await del('adRewardTransactions/tx-1', vTok));
-    mustWork('owner reads their own rewards', await read(`userRewards/${VICTIM_UID}`, vTok));
+    const rec = (uid, matchId) => ({ token: 'tok', matchId, ownerUid: uid, active: true, config: { template: 'classic' }, createdAt: 1 });
+    console.log('\nOverlay links');
+    mustWork('scorer creates an overlay for their match', await write('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, rec(VICTIM_UID, 'm_victim')));
+    mustWork('scorer maps the match to its link', await write('overlaysByMatch/m_victim', vTok, { token: 'tokAAAAAAAAAAAAAAAAAA', ownerUid: VICTIM_UID }));
+    attack('other user creates an overlay for a match they do not score', await write('overlays/tokBBBBBBBBBBBBBBBBBB', aTok, rec(ATTACKER_UID, 'm_victim')));
+    attack('other user claims a link in the scorer\'s name', await write('overlays/tokCCCCCCCCCCCCCCCCCC', aTok, rec(VICTIM_UID, 'm_victim')));
+    attack('other user changes the look of someone else\'s overlay', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', aTok, { config: { template: 'minimal' } }));
+    attack('other user deletes someone else\'s overlay', await del('overlays/tokAAAAAAAAAAAAAAAAAA', aTok));
+    attack('owner re-points their link at a different match', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, { matchId: 'm_other' }));
+    attack('other user reads the link index', await read('overlaysByMatch/m_victim', aTok));
+    attack('nobody can list all overlays', await read('overlays', vTok));
+    attack('signed-out caller reads an overlay', await read('overlays/tokAAAAAAAAAAAAAAAAAA', null));
+    mustWork('owner changes the look', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, { config: { template: 'minimal' } }));
+    mustWork('owner reads their own link index', await read('overlaysByMatch/m_victim', vTok));
+    mustWork('overlay page (signed in) reads by link', await read('overlays/tokAAAAAAAAAAAAAAAAAA', aTok));
+    mustWork('owner switches the overlay off', await patch('overlays/tokAAAAAAAAAAAAAAAAAA', vTok, { active: false }));
   }
 
   // ── Summary ────────────────────────────────────────────────

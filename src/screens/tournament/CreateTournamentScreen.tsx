@@ -5,7 +5,6 @@ import { createTournament, uploadLocalImageToStorage, validateTournamentDates } 
 import { BallType } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
-import { showTournamentInterstitial } from '../../ads/AdService';
 import ImageAdjustModal from '../../components/ImageAdjustModal';
 import TournamentBanner, { BannerAdjust } from '../../components/TournamentBanner';
 
@@ -37,18 +36,12 @@ export default function CreateTournamentScreen({ navigation }: any) {
     ]);
   };
 
-  // A ref (not state) guards against a double tap or a repeated callback saving twice: state updates are not instant.
-  const creatingRef = React.useRef(false);
-
   const handleCreate = async () => {
-    if (creatingRef.current) return;
     if (!name.trim() || !orgName.trim()) { Alert.alert('Error', 'Enter tournament name and organisation name'); return; }
     const dateError = validateTournamentDates(startDate, endDate);
     if (dateError) { Alert.alert('Invalid Dates', dateError); return; }
     const finalFormat = format === 'Others' ? customFormat || 'Custom' : format;
-    creatingRef.current = true;
     setSaving(true);
-    let savedId: string | null = null;
     try {
       // The tournament id doesn't exist until createTournament generates it,
       // so the banner can't use an id-keyed storage path here. Use the
@@ -81,17 +74,9 @@ export default function CreateTournamentScreen({ navigation }: any) {
         matches: [],
         status: 'upcoming',
       });
-      savedId = id;
+      Alert.alert('Created!', 'Tournament ID: ' + id, [{ text: 'View', onPress: () => navigation.replace('TournamentDetail', { tournamentId: id }) }]);
     } catch (e: any) { Alert.alert('Error', e?.message); }
-    finally { setSaving(false); if (!savedId) creatingRef.current = false; }
-
-    // Only AFTER the tournament is safely saved: an optional full-screen ad at the move to the dashboard.
-    // It never appears on a failed save, never blocks (it gives up after a few seconds), and shows at most once
-    // per creation. Whether it was shown, skipped or failed, the dashboard opens next.
-    if (savedId) {
-      await showTournamentInterstitial(savedId);
-      navigation.replace('TournamentDetail', { tournamentId: savedId });
-    }
+    finally { setSaving(false); }
   };
 
   return (

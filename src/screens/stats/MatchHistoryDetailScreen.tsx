@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, Alert } from 'react-native';import { getMatchHistory, canManageMatch, getPlayerPublicProfiles } from '../../utils/firebase';
 import { getPartnerships } from '../../utils/matchAnalytics';
-import { AdBanner } from '../../components/AdPlaceholder';
-import RewardOffer from '../../components/RewardOffer';
-import { useAdState, canOfferReward, rewardLedger } from '../../ads/AdService';
+import { AdBanner, AdRewardedGate } from '../../components/AdPlaceholder';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW, GRADIENTS } from '../../constants/theme';
 import Header from '../../components/Header';
 import AppIcon from '../../components/AppIcon';
@@ -25,9 +23,7 @@ const partnershipsFor = (inn: any, players: any[], match: any) =>
 
 type SortKey = 'runs' | 'avg' | 'sr' | 'wickets' | 'eco' | 'bowlAvg';
 type DateFilter = 'today' | 'week' | 'month60' | 'custom' | 'lifetime';
-// Free: anything inside the history threshold (Remote Config, 60 days by default). Only the older reports
-// (custom range, lifetime) are an OPTIONAL rewarded unlock, and only while ads are on.
-const FREE_TIERS: DateFilter[] = ['today', 'week', 'month60'];
+const FREE_TIERS: DateFilter[] = ['today', 'week'];
 
 export default function MatchHistoryDetailScreen({ navigation }: any) {
   const [matches, setMatches] = useState<any[]>([]);
@@ -41,8 +37,8 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
   const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [showBallTypeDropdown, setShowBallTypeDropdown] = useState(false);
   const [pendingDateFilter, setPendingDateFilter] = useState<DateFilter | null>(null);
-  const { config: adCfg } = useAdState();
-  const historyDays = adCfg.historyThresholdDays;
+  const [showDateAdConfirm, setShowDateAdConfirm] = useState(false);
+  const [showDateAdRewarded, setShowDateAdRewarded] = useState(false);
   const [batSort, setBatSort] = useState<SortKey>('runs');
   const [bolSort, setBolSort] = useState<SortKey>('wickets');
   // Live current name per globalPlayerId, so a post-registration rename
@@ -83,13 +79,16 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     );
   }
 
-  const handleSelectDateFilter = async (tier: DateFilter) => {
+  const handleSelectDateFilter = (tier: DateFilter) => {
     setShowDateDropdown(false);
-    if (FREE_TIERS.includes(tier)) { setDateFilter(tier); return; }
-    // Older reports: already unlocked, or ads are off / not allowed, then open straight away.
-    if (await rewardLedger.isUnlocked('historical_report_unlock', tier, Date.now())) { setDateFilter(tier); return; }
-    if (!canOfferReward('historical_report_unlock', 'MatchHistoryDetail')) { setDateFilter(tier); return; }
-    setPendingDateFilter(tier); // offer the optional ad; declining just keeps the current range
+    if (FREE_TIERS.includes(tier)) {
+      setDateFilter(tier);
+    } else {
+      // 30/60 days, Custom range, and Lifetime all require watching a
+      // rewarded ad first, since they scan more historical data.
+      setPendingDateFilter(tier);
+      setShowDateAdConfirm(true);
+    }
   };
 
   const now = Date.now();
@@ -98,7 +97,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     switch (dateFilter) {
       case 'today': return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= DAY);
       case 'week': return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= 7 * DAY);
-      case 'month60': return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= historyDays * DAY);
+      case 'month60': return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= 60 * DAY);
       case 'lifetime': return matches;
       case 'custom': return matches; // TODO: wire a date-range picker if a custom UI is added later
       default: return matches.filter((m: any) => (now - (m.createdAt ?? 0)) <= 7 * DAY);
@@ -348,7 +347,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     </TouchableOpacity>
     <TouchableOpacity style={s.dropdownBtn} onPress={() => setShowDateDropdown(true)}>
       <Text style={s.dropdownBtnTxt}>
-        {dateFilter === 'today' ? 'Today' : dateFilter === 'week' ? 'Last 7 Days' : dateFilter === 'month60' ? `Last ${historyDays} Days` : dateFilter === 'custom' ? 'Custom Range' : 'Lifetime'}
+        {dateFilter === 'today' ? 'Today' : dateFilter === 'week' ? 'Last 7 Days' : dateFilter === 'month60' ? 'Last 60 Days' : dateFilter === 'custom' ? 'Custom Range' : 'Lifetime'}
       </Text>
       <Text style={s.dropdownArrow}>▼</Text>
     </TouchableOpacity>
@@ -383,11 +382,11 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
           </TouchableOpacity>
         ))}
         <View style={s.dropdownDivider} />
-        {([['month60',`Last ${historyDays} Days`],['custom','Custom Date Range'],['lifetime','Lifetime Statistics']] as const).map(([k, l]) => (
+        {([['month60','Last 60 Days'],['custom','Custom Date Range'],['lifetime','Lifetime Statistics']] as const).map(([k, l]) => (
           <TouchableOpacity key={k} style={s.dropdownItem} onPress={() => handleSelectDateFilter(k as DateFilter)}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Text style={[s.dropdownItemTxt, dateFilter === k && { color: COLORS.primary, fontWeight: 'bold' }]}>{l}</Text>
-              {k !== 'month60' && canOfferReward('historical_report_unlock', 'MatchHistoryDetail') ? <AppIcon emoji="🎥" size={12} color={COLORS.textMuted} /> : null}
+              <AppIcon emoji="🎥" size={12} color={COLORS.textMuted} />
             </View>
           </TouchableOpacity>
         ))}
@@ -736,15 +735,39 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
         <AdBanner />
       </View>
 
-      <RewardOffer
-        visible={!!pendingDateFilter}
-        action="historical_report_unlock"
-        reference={pendingDateFilter ?? ''}
-        screen="MatchHistoryDetail"
-        title="Older history report"
-        benefit={`Unlock ${pendingDateFilter === 'custom' ? 'a custom date range' : 'your lifetime statistics'}, which goes back further than ${historyDays} days. Your recent matches and scorecards stay free.`}
-        onUnlocked={() => { if (pendingDateFilter) setDateFilter(pendingDateFilter); }}
-        onClose={() => setPendingDateFilter(null)}
+      <Modal visible={showDateAdConfirm} transparent animationType="fade">
+        <View style={s.dropdownOverlay}>
+          <View style={[s.dropdownMenu, { padding: SPACING.lg, minWidth: 280 }]}>
+            <Text style={{ ...TYPE.title, color: COLORS.text, textAlign: 'center', marginBottom: SPACING.sm }}>Unlock Extended History</Text>
+            <Text style={{ ...TYPE.caption, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 18, marginBottom: SPACING.md }}>
+              Watch a short ad to view {pendingDateFilter === 'month60' ? 'the last 60 days' : pendingDateFilter === 'custom' ? 'a custom date range' : 'your lifetime stats'}.
+            </Text>
+            <AdBanner />
+            <TouchableOpacity
+              style={{ backgroundColor: COLORS.primary, padding: 14, borderRadius: RADIUS.md, alignItems: 'center', marginTop: SPACING.md, ...SHADOW.glow(COLORS.primary) }}
+              onPress={() => { setShowDateAdConfirm(false); setShowDateAdRewarded(true); }}
+            >
+              <Text style={{ ...TYPE.button, color: COLORS.onPrimary }}>Watch Ad & Continue</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={{ padding: 12, alignItems: 'center' }} onPress={() => { setShowDateAdConfirm(false); setPendingDateFilter(null); }}>
+              <Text style={{ ...TYPE.caption, color: COLORS.textMuted }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <AdRewardedGate
+        visible={showDateAdRewarded}
+        onComplete={() => {
+          setShowDateAdRewarded(false);
+          if (pendingDateFilter) setDateFilter(pendingDateFilter);
+          setPendingDateFilter(null);
+        }}
+        onSkip={() => {
+          setShowDateAdRewarded(false);
+          setPendingDateFilter(null);
+          Alert.alert('Ad Skipped', 'Please watch the complete advertisement to unlock this date range.');
+        }}
       />
     </View>
   );

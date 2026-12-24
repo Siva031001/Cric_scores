@@ -1,16 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, ActivityIndicator } from 'react-native';
 import { getPlayerCareerStats, getPlayerPublicProfile } from '../../utils/firebase';
+import { AdRewardedGate } from '../../components/AdPlaceholder';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW, GRADIENTS } from '../../constants/theme';
 import Header from '../../components/Header';
 import AppIcon from '../../components/AppIcon';
 
-// Read-only career statistics for any player. No advertisement gates these.
+// Read-only career statistics for any player.
+//
+// Flow, per spec: the advertisement is shown FIRST and the statistics are only
+// revealed after it finishes. The stats load in the background while the ad is
+// up, so there is no second wait afterwards.
+//
+// Skipping the ad is allowed to reveal the stats — AdRewardedGate's onSkip is
+// otherwise a dead end, and the ad here is a monetisation step, not an
+// entitlement check. Change to keeping them hidden if the intent is stricter.
 export default function PlayerStatsScreen({ route, navigation }: any) {
   const { globalPlayerId, name, photo } = route.params ?? {};
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAd, setShowAd] = useState(true);
   // The caller passes whatever name it had on hand (often frozen into an old
   // match roster). Prefer the player's own current record when it has one.
   const [liveName, setLiveName] = useState<string | null>(null);
@@ -83,7 +93,9 @@ export default function PlayerStatsScreen({ route, navigation }: any) {
           {stats ? <Text style={s.heroSub}>{stats.matches} match{stats.matches === 1 ? '' : 'es'} played</Text> : null}
         </View>
 
-        {loading ? (
+        {showAd ? (
+          <View style={s.center}><Text style={s.emptyHint}>Loading statistics...</Text></View>
+        ) : loading ? (
           <View style={s.center}><ActivityIndicator size="large" color={COLORS.primary} /></View>
         ) : error === 'unlinked' ? (
           <View style={s.center}>
@@ -158,6 +170,11 @@ export default function PlayerStatsScreen({ route, navigation }: any) {
         )}
       </ScrollView>
 
+      <AdRewardedGate
+        visible={showAd}
+        onComplete={() => setShowAd(false)}
+        onSkip={() => setShowAd(false)}
+      />
     </View>
   );
 }

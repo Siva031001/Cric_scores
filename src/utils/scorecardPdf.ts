@@ -1,5 +1,4 @@
 import { getOversString, statKey } from './cricketLogic';
-import { buildHighlights, topMoments, runsFromToken, isWicketToken } from './highlights';
 
 // Builds the scorecard as HTML, turns it into a real PDF on the device, and
 // returns the file path. Nothing here talks to the network, so it works
@@ -13,40 +12,12 @@ type Helpers = {
   formatDismissal: (bs: any, bowlingPlayers: any[]) => string;
 };
 
-/** Fall of wickets from the ball record: "1-23 (Arun, 3.2 ov), 2-40 (Bala, 6.1 ov)". Empty if none. */
-export const fallOfWicketsText = (inn: any, players: any[], nameFor: (p: any) => string): string => {
-  let score = 0, wk = 0;
-  const parts: string[] = [];
-  for (const b of inn?.ballHistory ?? []) {
-    if (!b || b.type === 'NEW_BATSMAN' || typeof b.result !== 'string') continue;
-    score += runsFromToken(b.result);
-    if (isWicketToken(b.result)) {
-      wk += 1;
-      const p = (players ?? []).find((x: any) => x.id === b.batsmanId);
-      const ov = b.over != null ? `, ${b.over}.${(b.ball ?? 0) + 1} ov` : '';
-      parts.push(`${wk}-${score} (${p ? nameFor(p) : 'Batter'}${ov})`);
-    }
-  }
-  return parts.join(', ');
-};
-
-/** Runs scored in each over (index 0 = over 1), counting every extra run in the over it came in. */
-export const runsPerOver = (inn: any): number[] => {
-  const out: number[] = [];
-  for (const b of inn?.ballHistory ?? []) {
-    if (!b || b.type === 'NEW_BATSMAN' || typeof b.result !== 'string' || typeof b.over !== 'number') continue;
-    out[b.over] = (out[b.over] ?? 0) + runsFromToken(b.result);
-  }
-  return Array.from(out, (v) => v ?? 0);
-};
-
 const inningsHtml = (
   teamName: string,
   battingPlayers: any[],
   bowlingPlayers: any[],
   inn: any,
-  { nameFor, formatDismissal }: Helpers,
-  enhanced = false
+  { nameFor, formatDismissal }: Helpers
 ): string => {
   const stats = inn?.batsmanStats ?? {};
   const batted = (battingPlayers ?? []).filter((p: any) => {
@@ -81,19 +52,10 @@ const inningsHtml = (
   <table><tr><th>Batter</th><th class="n">R</th><th class="n">B</th><th class="n">4s</th><th class="n">6s</th><th class="n">SR</th></tr>${batRows}</table>
   <p class="extras">Extras: ${totalExtras} (W ${ex.wides ?? 0}, NB ${ex.noBalls ?? 0}, B ${ex.byes ?? 0}, LB ${ex.legByes ?? 0}, PTY ${ex.penalty ?? 0})</p>
   ${yetToBat.length ? `<p class="extras">Yet to bat: ${esc(yetToBat.map(nameFor).join(', '))}</p>` : ''}
-  <table><tr><th>Bowler</th><th class="n">O</th><th class="n">M</th><th class="n">R</th><th class="n">W</th><th class="n">Eco</th></tr>${bowlRows}</table>
-  ${enhanced ? enhancedInningsHtml(inn, battingPlayers, nameFor) : ''}`;
+  <table><tr><th>Bowler</th><th class="n">O</th><th class="n">M</th><th class="n">R</th><th class="n">W</th><th class="n">Eco</th></tr>${bowlRows}</table>`;
 };
 
-// Extra pages for the optional Enhanced PDF: fall of wickets and runs in each over.
-const enhancedInningsHtml = (inn: any, battingPlayers: any[], nameFor: (p: any) => string): string => {
-  const fow = fallOfWicketsText(inn, battingPlayers, nameFor);
-  const overs = runsPerOver(inn);
-  return `${fow ? `<p class="extras"><b>Fall of wickets:</b> ${esc(fow)}</p>` : ''}
-  ${overs.length ? `<p class="extras"><b>Runs per over:</b> ${overs.map((r, i) => `${i + 1}: ${r}`).join(' &nbsp; ')}</p>` : ''}`;
-};
-
-export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers, enhanced = false): string => `
+export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers): string => `
 <html><head><meta charset="utf-8"><style>
   body { font-family: Helvetica, Arial, sans-serif; color: #111; padding: 8px; }
   h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 18px 0 6px; border-bottom: 2px solid #1a6fa8; padding-bottom: 4px; }
@@ -105,19 +67,11 @@ export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers
 </style></head><body>
   <h1>${esc(match.team1)} vs ${esc(match.team2)}</h1>
   <div class="meta">${esc(match.venue ?? '')}${match.venue ? ' • ' : ''}Match ID: ${esc(matchId)}</div>
-  ${inningsHtml(match.team1, match.team1Players, match.team2Players, match.innings1, helpers, enhanced)}
-  ${match.innings2 ? inningsHtml(match.team2, match.team2Players, match.team1Players, match.innings2, helpers, enhanced) : ''}
-  ${enhanced ? highlightsHtml(match) : ''}
+  ${inningsHtml(match.team1, match.team1Players, match.team2Players, match.innings1, helpers)}
+  ${match.innings2 ? inningsHtml(match.team2, match.team2Players, match.team1Players, match.innings2, helpers) : ''}
   ${match.winner ? `<div class="result">Result: ${esc(match.winner)}</div>` : ''}
   ${match.summaryText ? `<p class="extras">${esc(match.summaryText).replace(/\n/g, '<br/>')}</p>` : ''}
 </body></html>`;
-
-// The top moments of the match (boundaries, wickets, milestones, result), for the Enhanced PDF.
-const highlightsHtml = (match: any): string => {
-  const list = topMoments(buildHighlights(match), 10);
-  if (!list.length) return '';
-  return `<h2>Match highlights</h2><table>${list.map((h) => `<tr><td>${esc(h.text)}${h.score ? ` — ${esc(h.score)}` : ''}</td></tr>`).join('')}</table>`;
-};
 
 /** Builds a safe file name (letters, digits, dash, underscore). */
 export const pdfFileName = (match: any, matchId: string) =>
@@ -130,7 +84,7 @@ export const pdfDataUrl = (base64: string) => `data:application/pdf;base64,${bas
 // path: the share library can only open files from its own cache / Downloads
 // folders, and a path from the PDF library's folder made it crash on Android
 // ("Uri.getScheme() on a null object reference"). Sharing the contents avoids that.
-export const createScorecardPdf = async (matchId: string, match: any, helpers: Helpers, enhanced = false): Promise<{ base64: string; fileName: string }> => {
+export const createScorecardPdf = async (matchId: string, match: any, helpers: Helpers): Promise<{ base64: string; fileName: string }> => {
   // Loaded lazily so a missing native module surfaces as a clear error here
   // rather than crashing the whole screen at import time.
   let RNHTMLtoPDF: any;
@@ -139,9 +93,9 @@ export const createScorecardPdf = async (matchId: string, match: any, helpers: H
   } catch {
     throw new Error('PDF support is not installed in this build. Please update the app.');
   }
-  const fileName = pdfFileName(match, matchId) + (enhanced ? '_enhanced' : '');
+  const fileName = pdfFileName(match, matchId);
   const res = await RNHTMLtoPDF.convert({
-    html: buildScorecardHtml(matchId, match, helpers, enhanced),
+    html: buildScorecardHtml(matchId, match, helpers),
     fileName,
     base64: true,
   });

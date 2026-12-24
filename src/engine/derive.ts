@@ -615,12 +615,12 @@ export const deriveEvent = (
         if (dismissal !== 'RUN_OUT') {
           throw new EngineError('INVALID_RUNS', 'Byes or leg byes can only be combined with a run out');
         }
-        // A wide's runs are all wides. A no-ball's runs beyond the penalty can be the
-        // batter's, byes or leg byes (split below).
-        if (illegal && illegal.type === 'WIDE') {
-          throw new EngineError('INVALID_RUNS', 'Runs on a wide are always wides');
+        if (illegal) {
+          throw new EngineError('INVALID_RUNS', 'Use the wide / no-ball total for runs on an illegal delivery');
         }
       }
+      const byeRuns = runAttribution === 'BYE' ? runsCompleted : 0;
+      const legByeRuns = runAttribution === 'LEG_BYE' ? runsCompleted : 0;
 
       const playerOutId = action.playerOutId ?? state.strikerId;
       if (playerOutId !== state.strikerId && playerOutId !== state.nonStrikerId) {
@@ -647,17 +647,11 @@ export const deriveEvent = (
         const penalty = illegal.type === 'WIDE' ? rules.widePenaltyRuns : rules.noBallPenaltyRuns;
         illegalTotal = assertRunRange(assertInt(illegal.totalRuns, 'Total runs'), 'Total runs', penalty);
         if (illegal.type === 'WIDE') wideExtra = illegalTotal;
-        else noBallExtra = rules.noBallPenaltyRuns; // only the penalty; runs beyond it are bat / bye / leg bye
+        else noBallExtra = illegalTotal;
       }
       const beyondPenalty = illegal
         ? illegalTotal - (illegal.type === 'WIDE' ? rules.widePenaltyRuns : rules.noBallPenaltyRuns)
         : 0;
-      // Completed runs, split by whose they are. On a legal ball that is runsCompleted; on a
-      // no-ball it is what was run beyond the penalty. (On a wide it all stays wides.)
-      const completedOnDelivery = illegal ? beyondPenalty : runsCompleted;
-      const batterRunsNow = illegal?.type === 'WIDE' ? 0 : runAttribution === 'BATTER' ? completedOnDelivery : 0;
-      const byeRuns = runAttribution === 'BYE' ? completedOnDelivery : 0;
-      const legByeRuns = runAttribution === 'LEG_BYE' ? completedOnDelivery : 0;
       const runOutCrossed = (illegal ? beyondPenalty : runsCompleted) % 2 !== 0;
       const identityIsStriker = playerOutId === state.strikerId;
       const inferredEndOut: CreaseSlot = identityIsStriker === !runOutCrossed ? 'striker' : 'nonStriker';
@@ -670,11 +664,11 @@ export const deriveEvent = (
         // Neither a wide nor a no-ball's automatic penalty is "faced" by
         // the batter in the sense that matters for balls-faced stats —
         // matches the standalone WIDE/NO_BALL actions' own convention.
-        batterFacedBall: !illegal || illegal.type === 'NO_BALL',
+        batterFacedBall: !illegal,
         // Runs completed before a run out belong to the batter who faced it
         // — only meaningful on a legal delivery; an illegal delivery's runs
         // are extras (wide/no-ball), never the batter's own.
-        batterRuns: batterRunsNow,
+        batterRuns: runAttribution === 'BATTER' ? runsCompleted : 0,
         totalRuns: illegal ? illegalTotal : runsCompleted,
         // Same "runs run beyond the automatic penalty decide strike
         // rotation" rule the standalone WIDE/NO_BALL actions use.

@@ -5,9 +5,9 @@ import { Tournament, TournamentTeam, Team } from "../../types/cricket";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Header from "../../components/Header";
 import AppIcon from "../../components/AppIcon";
+import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import TournamentBanner from "../../components/TournamentBanner";
-import { captainAssignment } from "../../utils/captainSquad";
-import { legalBalls, oversDisplay, battingAverage, strikeRate, economy, bowlingAverage, bowlingStrikeRate, bestFigures, fifties, hundreds, ducks, filterRows, sortBatting, sortBowling, bowlingHauls, BatSort, BowlSort } from "../../utils/tournamentStats";
+import AdInterstitial from "../../components/AdInterstitial";
 
 const getTodayString = () => { const d = new Date(); return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(); };
 const STAGE_ORDER_DISPLAY = ['Round of 16', 'Quarter Final', 'Semi Final', 'Third Place Match', 'Final'];
@@ -33,10 +33,6 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const [matchTime, setMatchTime] = useState("");
   const [matchVenue, setMatchVenue] = useState("");
   const [statsTab, setStatsTab] = useState<"batting"|"bowling"|"fielding">("batting");
-  const [statsQuery, setStatsQuery] = useState("");
-  const [statsTeam, setStatsTeam] = useState("");
-  const [batSort, setBatSort] = useState<BatSort>("runs");
-  const [bolSort, setBolSort] = useState<BowlSort>("wickets");
   const [statsLoading, setStatsLoading] = useState(false);
   const [completedMatchesData, setCompletedMatchesData] = useState<any[]>([]);
   const [showInfoModal, setShowInfoModal] = useState(false);
@@ -67,6 +63,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const [renamingPool, setRenamingPool] = useState<{poolId: string, currentName: string} | null>(null);
   const [renamePoolValue, setRenamePoolValue] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showDeleteRewarded, setShowDeleteRewarded] = useState(false);
   const [deletingTournament, setDeletingTournament] = useState(false);
   const [showManualBracket, setShowManualBracket] = useState(false);
   const [manualStage, setManualStage] = useState<'Quarter Final'|'Semi Final'|'Final'|'Third Place Match'>('Quarter Final');
@@ -74,6 +71,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     const [manualAwayTeam, setManualAwayTeam] = useState("");
   const [manualMatchDate, setManualMatchDate] = useState(getTodayString());
   const [manualMatchTime, setManualMatchTime] = useState("");
+  const [showStatsInterstitial, setShowStatsInterstitial] = useState(false);
+  const statsInterstitialShownRef = React.useRef(false);
 
   useEffect(() => {
     const unsub = subscribeToTournament(tournamentId, setTournament);
@@ -313,11 +312,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         const pName = gid
           ? [...battingRoster, ...bowlingRoster].find((p: any) => p.globalPlayerId === gid)?.name ?? "Player"
           : bowlingRoster.find((p: any) => p.id === bw.playerId)?.name ?? "Player";
-        if (!tournBolMap[key]) tournBolMap[key] = { overs: 0, balls: 0, runs: 0, wickets: 0, wides: 0, noBalls: 0, maidens: 0, dots: 0, innings: 0, figures: [], name: pName, teamName: bowlingTeamName };
-        tournBolMap[key].wides += bw.wides ?? 0;
-        tournBolMap[key].noBalls += bw.noBalls ?? 0;
-        tournBolMap[key].maidens += bw.maidens ?? 0;
-        tournBolMap[key].dots += bw.dots ?? 0;
+        if (!tournBolMap[key]) tournBolMap[key] = { overs: 0, balls: 0, runs: 0, wickets: 0, innings: 0, figures: [], name: pName, teamName: bowlingTeamName };
         tournBolMap[key].overs += bw.overs ?? 0;
         tournBolMap[key].balls += bw.balls ?? 0;
         tournBolMap[key].runs += bw.runs ?? 0;
@@ -345,25 +340,11 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     });
   });
 
-  // Deleting a tournament never depends on an advertisement.
-  const doDeleteTournament = async () => {
-    setDeletingTournament(true);
-    try {
-      await deleteTournament(tournamentId);
-      Alert.alert('Deleted', 'Tournament deleted successfully.');
-      navigation.reset({ index: 0, routes: [{ name: 'MyTournament' }] });
-    } catch (e: any) {
-      Alert.alert('Error', e?.message ?? 'Could not delete tournament');
-    } finally {
-      setDeletingTournament(false);
-    }
-  };
-
   return (
     <View style={styles.container}>
       <Header
   title={tournament.name}
-  onBack={() => navigation.goBack()}
+  onBack={() => { setShowStatsInterstitial(false); navigation.goBack(); }}
   rightText="Info"
   onRight={() => setShowInfoModal(true)}
 />
@@ -492,11 +473,6 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         )}
         {tab === "teams" && (
   <View style={styles.tabContent}>
-    {captainAssignment(tournament, getCurrentUser()?.uid) && (
-      <TouchableOpacity style={[styles.startBtn, { marginBottom: 12 }]} onPress={() => navigation.navigate("CaptainSquad", { tournamentId, teamId: captainAssignment(tournament, getCurrentUser()?.uid)?.teamId })}>
-        <Text style={styles.startBtnText}>Manage My Squad</Text>
-      </TouchableOpacity>
-    )}
     {canManage && (
     <View style={{ backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: COLORS.border }}>
       <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: 'bold', marginBottom: 8 }}>Team Lock</Text>
@@ -920,7 +896,12 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
           </View>
         )}
         {tab === "stats" && (
-  <View style={styles.tabContent}>
+  <View style={styles.tabContent} onLayout={() => {
+    if (!statsInterstitialShownRef.current && !statsLoading && completedMatchesData.length > 0) {
+      statsInterstitialShownRef.current = true;
+      setShowStatsInterstitial(true);
+    }
+  }}>
     {statsLoading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 30 }} />
             ) : completedMatchesData.length === 0 ? (
@@ -935,76 +916,50 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                   ))}
                 </View>
 
-                {(statsTab === "batting" || statsTab === "bowling") && (
-                  <>
-                    <TextInput style={[styles.modalInput, { marginBottom: 8 }]} placeholder="Search player" placeholderTextColor={COLORS.textMuted} value={statsQuery} onChangeText={setStatsQuery} />
-                    <View style={styles.statsSubTabs}>
-                      {["", ...Array.from(new Set([...Object.values(tournBatMap), ...Object.values(tournBolMap)].map((r: any) => r.teamName).filter(Boolean)))].map((t: any) => (
-                        <TouchableOpacity key={t || "all"} style={[styles.statsSubTab, statsTeam === t && styles.statsSubTabActive]} onPress={() => setStatsTeam(t)}>
-                          <Text style={[styles.statsSubTabText, statsTeam === t && styles.statsSubTabTextActive]}>{t || "All teams"}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                      <View style={styles.statsSubTabs}>
-                        {(statsTab === "batting"
-                          ? ([["runs", "Runs"], ["highest", "Highest"], ["average", "Average"], ["strikeRate", "SR"], ["fours", "4s"], ["sixes", "6s"], ["fifties", "50s"], ["hundreds", "100s"]] as Array<[BatSort, string]>)
-                          : ([["wickets", "Wickets"], ["bestFigures", "Best"], ["economy", "Economy"], ["average", "Average"], ["strikeRate", "SR"], ["dots", "Dots"], ["maidens", "Maidens"]] as Array<[BowlSort, string]>)
-                        ).map(([key, label]) => (
-                          <TouchableOpacity key={key} style={[styles.statsSubTab, (statsTab === "batting" ? batSort : bolSort) === key && styles.statsSubTabActive]}
-                            onPress={() => (statsTab === "batting" ? setBatSort(key as BatSort) : setBolSort(key as BowlSort))}>
-                            <Text style={[styles.statsSubTabText, (statsTab === "batting" ? batSort : bolSort) === key && styles.statsSubTabTextActive]}>{label}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    </ScrollView>
-                  </>
+                {statsTab === "batting" && (
+                  Object.keys(tournBatMap).length === 0 ? (
+                    <View style={styles.empty}><Text style={styles.emptyText}>No batting stats yet</Text></View>
+                  ) : (
+                    Object.entries(tournBatMap).sort(([, a]: any, [, b]: any) => b.runs - a.runs).map(([id, bs]: any) => {
+                      const avg = bs.outs > 0 ? (bs.runs / bs.outs).toFixed(1) : bs.runs > 0 ? bs.runs + "*" : "0";
+                      const sr = bs.balls > 0 ? ((bs.runs / bs.balls) * 100).toFixed(1) : "0.0";
+                      const hs = bs.scores.length > 0 ? Math.max(...bs.scores) : 0;
+                      return (
+                        <View key={id} style={[styles.statPCard, styles.statPCardBatting]}>
+                          <View pointerEvents="none" style={styles.cardEdge} />
+                          <View style={styles.statPHead}>
+                            <Text style={styles.statPName}>{bs.name}{bs.teamName ? " (" + bs.teamName + ")" : ""}</Text>
+                            <Text style={styles.statPHighlight}>{bs.runs} runs</Text>
+                          </View>
+                          <Text style={styles.statPSub}>{bs.innings} inn • {bs.balls} balls • SR {sr} • Avg {avg} • HS {hs} • 4s {bs.fours} • 6s {bs.sixes}</Text>
+                        </View>
+                      );
+                    })
+                  )
                 )}
 
-                {statsTab === "batting" && (() => {
-                  const rows = sortBatting(filterRows(Object.entries(tournBatMap).map(([key, v]: any) => ({ key, ...v })), { team: statsTeam, query: statsQuery }), batSort);
-                  return rows.length === 0 ? (
-                    <View style={styles.empty}><Text style={styles.emptyText}>No batting stats yet</Text></View>
-                  ) : rows.map((bs: any, i: number) => {
-                    const avg = battingAverage(bs.runs, bs.outs);
-                    const sr = strikeRate(bs.runs, bs.balls);
-                    const hs = bs.scores.length > 0 ? Math.max(...bs.scores) : 0;
-                    return (
-                      <View key={bs.key} style={[styles.statPCard, styles.statPCardBatting]}>
-                        <View pointerEvents="none" style={styles.cardEdge} />
-                        <View style={styles.statPHead}>
-                          <Text style={styles.statPName}>{i + 1}. {bs.name}{bs.teamName ? " (" + bs.teamName + ")" : ""}</Text>
-                          <Text style={styles.statPHighlight}>{bs.runs} runs</Text>
-                        </View>
-                        <Text style={styles.statPSub}>{bs.innings} inn • {bs.balls} balls • SR {sr === null ? "-" : sr.toFixed(1)} • Avg {avg === null ? "-" : avg.toFixed(1)} • HS {hs} • 50s {fifties(bs.scores)} • 100s {hundreds(bs.scores)} • Ducks {ducks(bs.scores, bs.outs)} • 4s {bs.fours} • 6s {bs.sixes}</Text>
-                      </View>
-                    );
-                  });
-                })()}
-
-                {statsTab === "bowling" && (() => {
-                  const rows = sortBowling(filterRows(Object.entries(tournBolMap).map(([key, v]: any) => ({ key, ...v })), { team: statsTeam, query: statsQuery }), bolSort);
-                  return rows.length === 0 ? (
+                {statsTab === "bowling" && (
+                  Object.keys(tournBolMap).length === 0 ? (
                     <View style={styles.empty}><Text style={styles.emptyText}>No bowling stats yet</Text></View>
-                  ) : rows.map((bw: any, i: number) => {
-                    const legal = legalBalls(bw.overs, bw.balls);
-                    const eco = economy(bw.runs, legal);
-                    const avg = bowlingAverage(bw.runs, bw.wickets);
-                    const sr = bowlingStrikeRate(legal, bw.wickets);
-                    const bbf = bestFigures(bw.figures ?? []);
-                    const hauls = bowlingHauls(bw.figures ?? []);
-                    return (
-                      <View key={bw.key} style={[styles.statPCard, styles.statPCardBowling]}>
-                        <View pointerEvents="none" style={styles.cardEdge} />
-                        <View style={styles.statPHead}>
-                          <Text style={styles.statPName}>{i + 1}. {bw.name}{bw.teamName ? " (" + bw.teamName + ")" : ""}</Text>
-                          <Text style={[styles.statPHighlight, { color: COLORS.red }]}>{bw.wickets ?? 0} wkts</Text>
+                  ) : (
+                    Object.entries(tournBolMap).sort(([, a]: any, [, b]: any) => b.wickets - a.wickets).map(([id, bw]: any) => {
+                      const totalOv = (bw.overs ?? 0) + (bw.balls ?? 0) / 6;
+                      const eco = totalOv > 0 ? (bw.runs / totalOv).toFixed(2) : "0.00";
+                      const figs = bw.figures ?? [];
+                      const bbf = figs.length > 0 ? [...figs].sort((a: any, b: any) => b.w - a.w || a.r - b.r)[0] : null;
+                      return (
+                        <View key={id} style={[styles.statPCard, styles.statPCardBowling]}>
+                          <View pointerEvents="none" style={styles.cardEdge} />
+                          <View style={styles.statPHead}>
+                            <Text style={styles.statPName}>{bw.name}{bw.teamName ? " (" + bw.teamName + ")" : ""}</Text>
+                            <Text style={[styles.statPHighlight, { color: COLORS.red }]}>{bw.wickets ?? 0} wkts</Text>
+                          </View>
+                          <Text style={styles.statPSub}>{bw.innings} inn • {bw.overs}.{bw.balls} ov • {bw.runs} runs • Eco {eco} • BBF {bbf ? bbf.w + "/" + bbf.r : "-"}</Text>
                         </View>
-                        <Text style={styles.statPSub}>{bw.innings} inn • {oversDisplay(legal)} ov • {bw.runs} runs • Eco {eco === null ? "-" : eco.toFixed(2)} • Avg {avg === null ? "-" : avg.toFixed(1)} • SR {sr === null ? "-" : sr.toFixed(1)} • BBF {bbf ? bbf.w + "/" + bbf.r : "-"} • 3W {hauls.threeW} • 5W {hauls.fiveW} • Dots {bw.dots} • Maidens {bw.maidens} • Wd {bw.wides} • NB {bw.noBalls}</Text>
-                      </View>
-                    );
-                  });
-                })()}
+                      );
+                    })
+                  )
+                )}
 
                 {statsTab === "fielding" && (
                   Object.keys(tournFieldMap).length === 0 ? (
@@ -1325,18 +1280,39 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             <Text style={{ color: COLORS.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: 16 }}>
               This action cannot be undone. Deleting this tournament will permanently remove all associated data, including teams, fixtures, points tables, match history, and tournament statistics.
             </Text>
+            <AdBanner />
             <View style={[styles.modalBtns, { marginTop: 16 }]}>
               <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowDeleteConfirm(false)}>
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.modalAddBtn, { backgroundColor: COLORS.red }]} onPress={() => { setShowDeleteConfirm(false); doDeleteTournament(); }}>
-                <Text style={styles.modalAddText}>Delete</Text>
+              <TouchableOpacity style={[styles.modalAddBtn, { backgroundColor: COLORS.red }]} onPress={() => { setShowDeleteConfirm(false); setShowDeleteRewarded(true); }}>
+                <Text style={styles.modalAddText}>Watch Ad & Delete</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
+      <AdRewardedGate
+        visible={showDeleteRewarded}
+        onComplete={async () => {
+          setShowDeleteRewarded(false);
+          setDeletingTournament(true);
+          try {
+            await deleteTournament(tournamentId);
+            Alert.alert('Deleted', 'Tournament deleted successfully.');
+            navigation.reset({ index: 0, routes: [{ name: 'MyTournament' }] });
+          } catch (e: any) {
+            Alert.alert('Error', e?.message ?? 'Could not delete tournament');
+          } finally {
+            setDeletingTournament(false);
+          }
+        }}
+        onSkip={() => {
+          setShowDeleteRewarded(false);
+          Alert.alert('Ad Skipped', 'Please watch the complete advertisement to delete the tournament.');
+        }}
+      />
 
       <Modal visible={showBracketSetup} transparent animationType="slide">
         <View style={styles.modalOverlay}>

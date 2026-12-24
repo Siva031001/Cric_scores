@@ -7,7 +7,6 @@ import { PlayerRole, BattingStyle } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
 import AppIcon from '../../components/AppIcon';
-import { BOWLING_STYLES, NONE_OPTION, DISTRICTS, bowlingStyleOption, locationFromProfile, locationToSave, LocationRegion } from '../../utils/profileOptions';
 import Card from '../../components/Card';
 import Button from '../../components/Button';
 import SectionHeader from '../../components/SectionHeader';
@@ -26,11 +25,6 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [role, setRole] = useState<PlayerRole>('Batter');
   const [battingStyle, setBattingStyle] = useState<BattingStyle>('Right Hand');
   const [bowlingStyle, setBowlingStyle] = useState('');
-  const [showBowling, setShowBowling] = useState(false);
-  const [locRegion, setLocRegion] = useState<LocationRegion | null>(null);
-  const [district, setDistrict] = useState('');
-  const [showDistrict, setShowDistrict] = useState(false);
-  const [otherLocation, setOtherLocation] = useState('');
   const [country, setCountry] = useState('India');
   const [photo, setPhoto] = useState<string | null>(null);
   const [showCountry, setShowCountry] = useState(false);
@@ -44,11 +38,7 @@ export default function ProfileEditScreen({ navigation }: any) {
       setEmail(p.email ?? '');
       setRole(p.role ?? 'Batter');
       setBattingStyle(p.battingStyle ?? 'Right Hand');
-      setBowlingStyle(bowlingStyleOption(p.bowlingStyle).value);
-      const loc = locationFromProfile(p);
-      setLocRegion(loc.region);
-      setDistrict(loc.district);
-      setOtherLocation(loc.otherText);
+      setBowlingStyle(p.bowlingStyle ?? '');
       setCountry(p.country ?? 'India');
       setPhoto(p.photo ?? null);
     }
@@ -94,9 +84,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         const user = getCurrentUser();
         if (user) photoUrl = await uploadLocalImageToStorage(photo, `profile_photos/${user.uid}.jpg`);
       }
-      await saveUserProfile({ name: name.trim(), mobile: mobile.trim(), email: email.trim(), role, battingStyle, bowlingStyle: bowlingStyle.trim(), country: country.trim(), photo: photoUrl,
-        // Location. The old country value is still saved untouched; nothing historical is erased.
-        ...locationToSave(locRegion, district, otherLocation) });
+      await saveUserProfile({ name: name.trim(), mobile: mobile.trim(), email: email.trim(), role, battingStyle, bowlingStyle: bowlingStyle.trim(), country: country.trim(), photo: photoUrl });
       // Mirror the details onto the shared players/{id} record so teams,
       // scorecards and other users see this person's real name, role and
       // photo — the profile node itself is readable only by its owner.
@@ -169,27 +157,12 @@ export default function ProfileEditScreen({ navigation }: any) {
               ))}
             </View>
             <Text style={styles.label}>Bowling Style</Text>
-            <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowBowling(true)}>
-              <Text style={[styles.dropdownText, !bowlingStyle && { color: COLORS.textMuted }]}>{bowlingStyle || 'Select Bowling Style'}</Text>
+            <TextInput style={styles.input} placeholder="e.g. Right Arm Fast, Left Arm Spin..." placeholderTextColor={COLORS.textMuted} value={bowlingStyle} onChangeText={setBowlingStyle} />
+            <Text style={styles.label}>Country</Text>
+            <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowCountry(true)}>
+              <Text style={styles.dropdownText}>{country}</Text>
               <AppIcon emoji="▼" size={12} color={COLORS.primary} />
             </TouchableOpacity>
-            <Text style={styles.label}>Location</Text>
-            <View style={styles.chipRow}>
-              {([['TAMIL_NADU', 'Tamil Nadu'], ['OTHER', 'Others']] as const).map(([key, label]) => (
-                <TouchableOpacity key={key} style={[styles.chip, locRegion === key && styles.chipActive]} onPress={() => setLocRegion(key)}>
-                  <Text style={[styles.chipText, locRegion === key && styles.chipTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {locRegion === 'TAMIL_NADU' && (
-              <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShowDistrict(true)}>
-                <Text style={[styles.dropdownText, !district && { color: COLORS.textMuted }]}>{district || 'Select District'}</Text>
-                <AppIcon emoji="▼" size={12} color={COLORS.primary} />
-              </TouchableOpacity>
-            )}
-            {locRegion === 'OTHER' && (
-              <TextInput style={styles.input} placeholder="District, city, state or location" placeholderTextColor={COLORS.textMuted} value={otherLocation} onChangeText={setOtherLocation} maxLength={80} />
-            )}
           </Card>
 
           <Button
@@ -204,54 +177,6 @@ export default function ProfileEditScreen({ navigation }: any) {
         </View>
         <View style={{ height: 50 }} />
       </ScrollView>
-
-      <Modal visible={showBowling} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Select Bowling Style</Text>
-            <FlatList
-              data={[...BOWLING_STYLES, NONE_OPTION]}
-              keyExtractor={item => item}
-              style={{ maxHeight: 420 }}
-              renderItem={({ item }) => (
-                <TouchableOpacity style={[styles.countryRow, bowlingStyle === item && styles.countryRowActive]}
-                  onPress={() => { setBowlingStyle(item); setShowBowling(false); }}>
-                  <Text style={[styles.countryText, bowlingStyle === item && styles.countryTextActive]}>{item}</Text>
-                  {bowlingStyle === item && <AppIcon emoji="✓" size={16} color={COLORS.primary} />}
-                </TouchableOpacity>
-              )}
-            />
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowBowling(false)}>
-              <Text style={styles.modalCloseText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={showDistrict} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Select District</Text>
-            <FlatList
-              data={DISTRICTS}
-              keyExtractor={item => item}
-              style={{ maxHeight: 420 }}
-              renderItem={({ item }) => (
-                <TouchableOpacity style={[styles.countryRow, district === item && styles.countryRowActive]}
-                  onPress={() => { setDistrict(item); setShowDistrict(false); }}>
-                  <Text style={[styles.countryText, district === item && styles.countryTextActive]}>{item}</Text>
-                  {district === item && <AppIcon emoji="✓" size={16} color={COLORS.primary} />}
-                </TouchableOpacity>
-              )}
-            />
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowDistrict(false)}>
-              <Text style={styles.modalCloseText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
 
       <Modal visible={showCountry} transparent animationType="slide">
         <View style={styles.modalOverlay}>

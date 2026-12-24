@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from "react-native";
 import { startForgotPasswordOtp, verifyForgotPasswordOtp, resetPinWithPhoneAuth, getOtpSendNumber, recordFailedOtpAttempt, resetOtpAttempts, checkOtpRateLimit } from "../../utils/pinAuthService";
+import { AdRewardedGate } from "../../components/AdPlaceholder";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Header from "../../components/Header";
 import Card from "../../components/Card";
@@ -16,6 +17,8 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
   const [confirmation, setConfirmation] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [showOtpAdGate, setShowOtpAdGate] = useState(false);
+  const [pendingOtpSend, setPendingOtpSend] = useState(false);
   const [verifyAttemptsLeft, setVerifyAttemptsLeft] = useState(5);
 
   useEffect(() => {
@@ -47,7 +50,8 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
       return;
     }
 
-    // Check the rate limit first, so the user is told straight away if they must wait.
+    // Pre-check the rate limit before deciding whether to show an ad gate —
+    // this avoids showing an ad and THEN telling the user they're blocked.
     const rateCheck = await checkOtpRateLimit(digits);
     if (!rateCheck.allowed) {
       if (rateCheck.secondsUntilResend) {
@@ -58,8 +62,15 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
       return;
     }
 
-    // No advertisement is ever shown in login, OTP or password reset. The rate limit above is the protection.
-    await actuallySendOtp(digits);
+    const sendNumber = await getOtpSendNumber(digits);
+    if (sendNumber === 1) {
+      // First OTP of the day — free, no ad.
+      await actuallySendOtp(digits);
+    } else {
+      // 2nd or 3rd OTP today — gate behind a rewarded ad.
+      setPendingOtpSend(true);
+      setShowOtpAdGate(true);
+    }
   };
 
   const handleVerifyOtp = async () => {
@@ -206,6 +217,22 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
           </>
         )}
 
+        <AdRewardedGate
+          visible={showOtpAdGate}
+          onComplete={async () => {
+            setShowOtpAdGate(false);
+            if (pendingOtpSend) {
+              setPendingOtpSend(false);
+              const digits = phone.replace(/\D/g, "");
+              await actuallySendOtp(digits);
+            }
+          }}
+          onSkip={() => {
+            setShowOtpAdGate(false);
+            setPendingOtpSend(false);
+            Alert.alert("Ad Skipped", "Please watch the complete advertisement to receive another OTP.");
+          }}
+        />
       </View>
     </View>
   );

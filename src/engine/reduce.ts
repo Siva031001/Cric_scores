@@ -260,14 +260,6 @@ export const reduceInningsVerbose = (
           });
           break;
         }
-        // Only at the fall of a wicket, or when ANOTHER batter retires.
-        if (state.awaitingBatsmanSlot == null || state.lastVacatedBy == null || state.lastVacatedBy === ev.playerId) {
-          warnings.push({
-            seq: ev.seq,
-            message: `Player ${ev.playerId} can return only after a wicket or another batter's retirement`,
-          });
-          break;
-        }
         bs.retired = null;
         bs.canReturn = false;
         const rec = state.retired.find(r => r.playerId === ev.playerId);
@@ -356,7 +348,6 @@ export const reduceInningsVerbose = (
     }
 
     state.awaitingBatsmanSlot = playerId === state.nonStrikerId ? 'nonStriker' : 'striker';
-    state.lastVacatedBy = playerId;
   }
 
   function applyBall(e: BallEvent) {
@@ -519,10 +510,7 @@ export const reduceInningsVerbose = (
       state.awaitingBowler = true;
     }
 
-    if (vacantSlot) {
-      state.awaitingBatsmanSlot = vacantSlot;
-      state.lastVacatedBy = e.wicket?.playerOutId ?? null;
-    }
+    if (vacantSlot) state.awaitingBatsmanSlot = vacantSlot;
 
     // ── Free hit ──
     // Set by a no-ball, consumed by the next LEGAL delivery. A wide does
