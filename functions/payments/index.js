@@ -42,7 +42,7 @@ const wrap = (fn) => async (request) => {
     throw new functions.https.HttpsError('internal', 'Something went wrong. Please try again.');
   }
 };
-const callable = (fn) => functions.https.onCall({ secrets: SECRETS }, wrap(fn));
+const callable = (fn) => functions.https.onCall({ secrets: SECRETS, timeoutSeconds: 60 }, wrap(fn));
 
 exports.getBroadcastPlans = functions.https.onCall(async () => ({ plans: H.getPlans() }));
 exports.createBroadcastOrder = callable((d, uid, data) => H.createOrder(d, uid, data));

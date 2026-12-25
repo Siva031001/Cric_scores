@@ -2,7 +2,7 @@
 // has: tournaments/{id}/teams[i].players (the organizer already reads it
 // there) and tournaments/{id}/captainInvites[i] (status, captainUid, squadFinal).
 import database from '@react-native-firebase/database';
-import { getCurrentUser, areTeamsLockedNow } from './firebase';
+import { getCurrentUser, areTeamsLockedNow, indexTournamentPlayers } from './firebase';
 import { normalizeMobile, checkCanAdd, nextPlayerId, createLookupLimiter, maskMobile } from './captainSquad';
 
 const allowLookup = createLookupLimiter();
@@ -95,6 +95,8 @@ const mutate = async (tournamentId: string, teamId: string, fn: (players: any[],
     return t;
   });
   if (error) throw new Error(error);
+  const after = (await ref.once('value')).val();
+  await indexTournamentPlayers(tournamentId, after?.teams);
 };
 
 export const addPlayerToSquad = (tournamentId: string, teamId: string, found: FoundPlayer) =>

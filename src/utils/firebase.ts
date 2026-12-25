@@ -1,4 +1,5 @@
-﻿import database from '@react-native-firebase/database';
+﻿import { playerIndexEntries, findPlayerTeam, captainName } from './participation';
+import database from '@react-native-firebase/database';
 import auth from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Match, Tournament, Team, Player, PlayerMaster, MOMCandidate, BallResult } from '../types/cricket';
@@ -86,20 +87,16 @@ const LOCAL_PHONE_KEY = 'cricketscorer_phone';
 export const deleteAccount = async () => {
   const user = getCurrentUser();
   if (!user) throw new Error('Not authenticated');
-  // Phone-based accounts use a stable uid of "phone_" + phoneKey (see
-  // assignScorer / isAssignedScorer) — without also removing the
-  // pinAuth/{phone} credential record, the old PIN can still log back into
-  // this "deleted" account since a new account creation reuses the same uid.
-  if (user.uid.startsWith('phone_')) {
-    const phoneKey = user.uid.slice('phone_'.length);
-    await database().ref(`pinAuth/${phoneKey}`).remove();
-  }
-  await database().ref(`users/${user.uid}`).remove();
-  await user.delete();
+  // The server removes the profile, photo, PIN, plans and live-stream links, detaches the
+  // player record and deletes the sign-in. Payment records are kept for legal reasons.
+  // A person who registers again with the same number starts with a clean account.
+  await user.getIdToken(true);
+  await require('@react-native-firebase/functions').default().httpsCallable('deleteMyAccount', { timeout: 60000 })({});
+  clearLinkedPlayerCache();
+  try { await auth().signOut(); } catch { /* the sign-in is already deleted */ }
   // Clear this device's local session pointer too, so it can't keep acting
   // as if it's still logged in to the now-deleted account.
-  await AsyncStorage.removeItem(LOCAL_SESSION_KEY);
-  await AsyncStorage.removeItem(LOCAL_PHONE_KEY);
+  await AsyncStorage.multiRemove([LOCAL_SESSION_KEY, LOCAL_PHONE_KEY, 'cricketscorer_last_scoring_match']);
 };
 
 export const saveTeam = async (teamData: any): Promise<string> => {
@@ -275,6 +272,7 @@ export const createTournament = async (data) => {
     ...data, id, createdBy: user.uid, createdAt: Date.now(),
   });
   await database().ref(`users/${user.uid}/tournaments/${id}`).set(true);
+  await indexTournamentPlayers(id, data?.teams);
   invalidateTournamentsCache();
   return id;
 };
@@ -411,7 +409,31 @@ export const invalidateTournamentsCache = () => { _tournamentsVersion += 1; };
 
 export const updateTournament = async (id, data) => {
   await database().ref(`tournaments/${id}`).update(data);
+  if (data?.teams) await indexTournamentPlayers(id, data.teams);
   invalidateTournamentsCache();
+};
+
+// Writes playerTournaments/{playerId}/{tournamentId} = teamId for every registered player
+// in these teams, so the tournament shows under that player's "Participating".
+// Safe to repeat. Never blocks the caller: a failure here must not break saving a squad.
+export const indexTournamentPlayers = async (tournamentId: string, teams: any[] | undefined | null) => {
+  try {
+    const entries = playerIndexEntries(tournamentId, teams);
+    if (Object.keys(entries).length) await database().ref().update(entries);
+  } catch (e: any) { console.warn('indexTournamentPlayers failed', e?.code ?? ''); }
+};
+
+// Tournaments where I am in a team squad but did not create the tournament.
+// The index can be stale (a player may have been removed), so each tournament is checked.
+export const getParticipatingTournaments = async (): Promise<any[]> => {
+  const myPlayerId = await getMyLinkedPlayerId();
+  if (!myPlayerId) return [];
+  const idx = (await database().ref(`playerTournaments/${myPlayerId}`).once('value')).val() ?? {};
+  const all = await Promise.all(Object.keys(idx).map(async (tid) => (await database().ref(`tournaments/${tid}`).once('value')).val()));
+  return all.filter(Boolean).flatMap((t: any) => {
+    const team = findPlayerTeam(t, myPlayerId);
+    return team ? [{ ...t, myTeamId: team.teamId, myTeamName: team.teamName, captainName: captainName(team) }] : [];
+  });
 };
 
 export const getMyTournaments = async () => {
@@ -1403,6 +1425,7 @@ export const submitCaptainTeam = async (tournamentId, teamId, players) => {
     teams: updatedTeams,
     captainInvites: updatedInvites,
   });
+  await indexTournamentPlayers(tournamentId, updatedTeams);
 
   // NEW: index this tournament under the captain's OWN account too, so it
   // shows up in their My Tournaments list — not just the organizer's.
@@ -1972,6 +1995,19 @@ export const buildOverlayPreviewUrl = (matchId: string, config: any, view?: Over
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   // Always sample data: previewing is free and never uses (or reveals) a real match.
   return `${OVERLAY_BASE_URL}/?demo=1&cfg=${b64}${viewParam(view)}`;
+};
+
+/**
+ * Does this match have a saved broadcast setup, and is it switched on? The index is readable by its owner
+ * at all times; the setup itself needs an active plan, so `active` can be unknown (undefined).
+ */
+export const getBroadcastInfo = async (matchId: string): Promise<{ hasBroadcast: boolean; active?: boolean }> => {
+  const idx = (await database().ref(`overlaysByMatch/${matchId}`).once('value')).val();
+  if (!idx?.token) return { hasBroadcast: false };
+  try {
+    const rec = (await database().ref(`overlays/${idx.token}`).once('value')).val();
+    return { hasBroadcast: true, active: rec ? rec.active !== false : undefined };
+  } catch { return { hasBroadcast: true }; }
 };
 
 export const getOverlayForMatch = async (matchId: string): Promise<OverlayRecord | null> => {

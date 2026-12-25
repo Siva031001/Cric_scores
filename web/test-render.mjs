@@ -110,6 +110,7 @@ for (const tpl of TEMPLATES) {
   const chase = renderTicker(chasingMatch, { template: tpl.id });
   check(`template ${tpl.id}: chase shows runs needed (46)`, chase.includes('46'));
   check(`template ${tpl.id}: renders nothing before innings opens`, renderTicker(notOpen, { template: tpl.id }) === '');
+  check(`template ${tpl.id}: has the CRICSCORES watermark`, live.includes('>CRICSCORES<') && live.includes('position:fixed'));
 }
 // Detailed templates show the batters and the bowler; compact ones are shorter.
 ['classic', 'broadcast', 'sidebar'].forEach((id) => {
@@ -176,6 +177,7 @@ const sum = renderCard({ ...cardMatch, status: 'completed', winner: 'Chennai Kin
 check('summary: both team scores', sum.includes('145/4') && sum.includes('133/8'));
 check('summary: result text and player of the match', sum.includes('won by 12 runs') && sum.includes('Player of the Match'));
 check('summary: top scorer shown', sum.includes('Top scorer') && sum.includes('62 (43)'));
+check('batting / summary cards carry the CRICSCORES watermark', renderCard(cardMatch, 'batting').includes('>CRICSCORES<') && sum.includes('>CRICSCORES<'));
 const liveSum = renderCard({ ...cardMatch, currentInnings: 2, innings2: { ...cardMatch.innings1, runs: 100, wickets: 2, overs: 15, balls: 0 } }, 'summary');
 check('summary (live chase): shows what is needed', liveSum.includes('need 46') && liveSum.includes('from 30 balls'));
 check('cards render nothing when the innings does not exist', renderCard({ ...baseMatch, innings1: null }, 'batting') === '');

@@ -19,6 +19,8 @@ export default function ScorecardScreen({ route, navigation }: any) {
   const [match, setMatch] = useState<any>(injectedMatch);
   const [loading, setLoading] = useState(!injectedMatch);
   const [activeTab, setActiveTab] = useState<"inn1"|"inn2">("inn1");
+  // The scorecard is split into pages instead of one long scroll.
+  const [section, setSection] = useState<"summary"|"batting"|"bowling"|"fielding">("summary");
   const [showMOM, setShowMOM] = useState(false);
   const [momCandidates, setMomCandidates] = useState<any[]>([]);
   const [selectedMOM, setSelectedMOM] = useState<any>(null);
@@ -285,6 +287,29 @@ const goBackSafe = () => {
     );
   };
 
+  const FieldingTable = ({ stats }: any) => {
+    const rows = Object.values(stats ?? {}).filter((f: any) => f && ((f.catches ?? 0) + (f.runOuts ?? 0) + (f.stumpings ?? 0)) > 0) as any[];
+    return (
+      <>
+        <Text style={s.sectionTitle}>FIELDING</Text>
+        <View style={s.tableHeader}>
+          <Text style={[s.cell, s.namecell, s.colHead]}>Fielder</Text>
+          <Text style={[s.cell, s.colHead]}>Ct</Text>
+          <Text style={[s.cell, s.colHead]}>RO</Text>
+          <Text style={[s.cell, s.colHead]}>St</Text>
+        </View>
+        {rows.length === 0 ? <Text style={[s.venue, { textAlign: "center", marginVertical: 14 }]}>No catches, run outs or stumpings</Text> : rows.map((f: any, i: number) => (
+          <View key={i} style={s.tableRow}>
+            <Text style={[s.cell, s.namecell, s.playerName]}>{f.displayName ?? "Player"}</Text>
+            <Text style={[s.cell, s.num]}>{f.catches ?? 0}</Text>
+            <Text style={[s.cell, s.num]}>{f.runOuts ?? 0}</Text>
+            <Text style={[s.cell, s.num]}>{f.stumpings ?? 0}</Text>
+          </View>
+        ))}
+      </>
+    );
+  };
+
   const showInn2 = match.currentInnings === 2 || match.status === "completed";
 
   // MOM candidate card — reused in the picker list
@@ -339,6 +364,32 @@ const goBackSafe = () => {
 
         {match.venue ? <Text style={s.venue}>Venue: {match.venue}</Text> : null}
 
+        {/* Status Badge */}
+        <View style={s.statusRow}>
+          <View style={[s.statusBadge,
+            match.status === "live" && s.statusLive,
+            match.status === "completed" && s.statusDone,
+            match.status === "paused" && s.statusPaused]}>
+            <Text style={s.statusTxt}>
+              {match.status === "live" ? "Live" :
+               match.status === "paused" ? "Paused" :
+               match.status === "completed" ? "Completed" : match.status ?? "Unknown"}
+            </Text>
+          </View>
+          <Text style={s.matchIdTxt}>ID: {matchId}</Text>
+        </View>
+
+        {/* Page tabs: one clear section at a time */}
+        <View style={s.innTabs}>
+          {([["summary", "Summary"], ["batting", "Batting"], ["bowling", "Bowling"], ["fielding", "Fielding"]] as const).map(([k, label]) => (
+            <TouchableOpacity key={k} style={[s.innTab, section === k && s.innTabActive]} onPress={() => setSection(k)}>
+              <Text style={[s.innTabTxt, section === k && s.innTabTxtActive]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {section === "summary" ? (
+          <>
         {/* Result Box */}
         {match.winner && (
           <View style={s.resultBox}>
@@ -403,21 +454,6 @@ const goBackSafe = () => {
           </View>
         )}
 
-        {/* Status Badge */}
-        <View style={s.statusRow}>
-          <View style={[s.statusBadge,
-            match.status === "live" && s.statusLive,
-            match.status === "completed" && s.statusDone,
-            match.status === "paused" && s.statusPaused]}>
-            <Text style={s.statusTxt}>
-              {match.status === "live" ? "Live" :
-               match.status === "paused" ? "Paused" :
-               match.status === "completed" ? "Completed" : match.status ?? "Unknown"}
-            </Text>
-          </View>
-          <Text style={s.matchIdTxt}>ID: {matchId}</Text>
-        </View>
-
         {/* Score Summary */}
         <View style={s.scoreSummary}>
           <View style={s.summaryBox}>
@@ -436,6 +472,23 @@ const goBackSafe = () => {
           )}
         </View>
 
+        {/* MOM Banner */}
+        {match.manOfMatch && (
+          <View style={s.momBanner}>
+            <AppIcon emoji="🏆" size={28} color={COLORS.yellow} style={s.momIcon} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.momLabel}>MAN OF THE MATCH</Text>
+              <Text style={s.momName}>{match.manOfMatch.name} ({match.manOfMatch.teamName})</Text>
+              {match.manOfMatch.battingLine !== "-" && <Text style={s.momStat}>Bat: {match.manOfMatch.battingLine}</Text>}
+              {match.manOfMatch.bowlingLine !== "-" && <Text style={s.momStat}>Bowl: {match.manOfMatch.bowlingLine}</Text>}
+              {match.manOfMatch.fieldingLine !== "-" && <Text style={s.momStat}>Field: {match.manOfMatch.fieldingLine}</Text>}
+            </View>
+          </View>
+        )}
+
+          </>
+        ) : (
+          <>
         {/* Innings Tabs */}
         {showInn2 && (
           <View style={s.innTabs}>
@@ -451,29 +504,34 @@ const goBackSafe = () => {
         {/* 1st Innings */}
         {(!showInn2 || activeTab === "inn1") && (
           <View style={s.card}>
-            <BattingTable
+            {section === "batting" && <BattingTable
               players={match.team1Players}
               stats={match.innings1?.batsmanStats}
               innExtras={match.innings1?.extras}
               currentInn={match.currentInnings === 1 ? match.innings1 : null}
               bowlingPlayers={match.team2Players}
-            />
-            <BowlingTable players={match.team2Players} stats={match.innings1?.bowlerStats} order={match.innings1?.bowlingOrder} />
+            />}
+            {section === "bowling" && <BowlingTable players={match.team2Players} stats={match.innings1?.bowlerStats} order={match.innings1?.bowlingOrder} />}
+            {section === "fielding" && <FieldingTable stats={match.innings1?.fieldingStats} />}
           </View>
         )}
 
         {/* 2nd Innings */}
         {showInn2 && activeTab === "inn2" && (
           <View style={s.card}>
-            <BattingTable
+            {section === "batting" && <BattingTable
               players={match.team2Players}
               stats={match.innings2?.batsmanStats}
               innExtras={match.innings2?.extras}
               currentInn={match.currentInnings === 2 ? match.innings2 : null}
               bowlingPlayers={match.team1Players}
-            />
-            <BowlingTable players={match.team1Players} stats={match.innings2?.bowlerStats} order={match.innings2?.bowlingOrder} />
+            />}
+            {section === "bowling" && <BowlingTable players={match.team1Players} stats={match.innings2?.bowlerStats} order={match.innings2?.bowlingOrder} />}
+            {section === "fielding" && <FieldingTable stats={match.innings2?.fieldingStats} />}
           </View>
+        )}
+
+          </>
         )}
 
         {/* Share Button */}
@@ -507,20 +565,6 @@ const goBackSafe = () => {
     <Text style={s.shareBtnTxt}>Continue Scoring</Text>
   </TouchableOpacity>
 )}
-
-        {/* MOM Banner */}
-        {match.manOfMatch && (
-          <View style={s.momBanner}>
-            <AppIcon emoji="🏆" size={28} color={COLORS.yellow} style={s.momIcon} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.momLabel}>MAN OF THE MATCH</Text>
-              <Text style={s.momName}>{match.manOfMatch.name} ({match.manOfMatch.teamName})</Text>
-              {match.manOfMatch.battingLine !== "-" && <Text style={s.momStat}>Bat: {match.manOfMatch.battingLine}</Text>}
-              {match.manOfMatch.bowlingLine !== "-" && <Text style={s.momStat}>Bowl: {match.manOfMatch.bowlingLine}</Text>}
-              {match.manOfMatch.fieldingLine !== "-" && <Text style={s.momStat}>Field: {match.manOfMatch.fieldingLine}</Text>}
-            </View>
-          </View>
-        )}
 
         {/* #3 — completed match: go home button at bottom */}
         {match.status === "completed" && (

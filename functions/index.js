@@ -3,13 +3,42 @@ const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const {GoogleGenerativeAI} = require("@google/generative-ai");
 const PDFDocument = require("pdfkit");
-admin.initializeApp();
+// The database is in asia-southeast1. Without the exact address the Admin SDK can fall back to
+// the US address, then every database call waits and times out (the app sees DEADLINE_EXCEEDED).
+admin.initializeApp({
+  databaseURL: "https://crik-runs-default-rtdb.asia-southeast1.firebasedatabase.app",
+});
 
 // For cost control, caps concurrent container scaling per function.
 setGlobalOptions({ maxInstances: 10 });
 
 // Broadcast plan payments (Razorpay). See functions/payments/index.js.
 Object.assign(exports, require("./payments"));
+
+// Account deletion. Only ever acts on the caller's own uid. See account/wipe.js.
+exports.deleteMyAccount = functions.https.onCall({ timeoutSeconds: 120 }, async (request) => {
+  const uid = request.auth && request.auth.uid;
+  if (!uid) throw new functions.https.HttpsError("unauthenticated", "Please sign in again.");
+  const db = admin.database();
+  const store = {
+    get: async (path) => (await db.ref(path).once("value")).val(),
+    queryEqual: async (path, child, val) => (await db.ref(path).orderByChild(child).equalTo(val).once("value")).val(),
+    multiUpdate: (updates) => db.ref().update(updates),
+  };
+  try {
+    return await require("./account/wipe").wipeAccount({
+      store,
+      now: () => Date.now(),
+      removeFile: (name) => admin.storage().bucket().file(name).delete({ignoreNotFound: true}),
+      deleteAuthUser: (id) => admin.auth().deleteUser(id).catch((e) => {
+        if (e.code !== "auth/user-not-found") throw e;
+      }),
+    }, uid);
+  } catch (e) {
+    console.error("deleteMyAccount failed", e && e.message);
+    throw new functions.https.HttpsError("internal", "Could not delete the account. Please try again.");
+  }
+});
 
 // Mints an auth token bound to a STABLE uid derived from the phone number,
 // not a random anonymous uid. Same phone -> same uid -> same custom token

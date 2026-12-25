@@ -119,6 +119,15 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": false
       }
+    },
+    "playerTournaments": {
+      "$globalPlayerId": {
+        ".read": "auth != null",
+        "$tournamentId": {
+          ".write": "auth != null && root.child('tournaments').child($tournamentId).exists()",
+          ".validate": "newData.isString() && newData.val().length < 60"
+        }
+      }
     }
   }
 }

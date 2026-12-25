@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, StyleSheet,
   FlatList, ActivityIndicator,
 } from 'react-native';
-import { getMyTournaments, getCurrentUser, getTournamentDisplayStatus } from '../../utils/firebase';
+import { getMyTournaments, getParticipatingTournaments, getCurrentUser, getTournamentDisplayStatus } from '../../utils/firebase';
 import { Tournament } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
@@ -20,8 +20,11 @@ export default function MyTournamentScreen({ navigation }: any) {
     const unsub = navigation.addListener('focus', async () => {
       setLoading(true);
       try {
-        const data = await getMyTournaments();
-        setTournaments(data);
+        const [mine, joined] = await Promise.all([getMyTournaments(), getParticipatingTournaments().catch(() => [])]);
+        // One entry per tournament id. A tournament I joined as a player keeps my team details.
+        const byId = new Map<string, any>();
+        [...mine, ...joined].forEach((t: any) => { byId.set(t.id, { ...(byId.get(t.id) ?? {}), ...t }); });
+        setTournaments(Array.from(byId.values()));
       } catch (e) { console.error(e); }
       finally { setLoading(false); }
     });
@@ -87,7 +90,7 @@ export default function MyTournamentScreen({ navigation }: any) {
           <EmptyState
             icon="✉️"
             title="Not participating yet"
-            subtitle="Enter a captain invite code to join a tournament"
+            subtitle="You appear here when an organiser or captain adds your registered mobile number to a team, or when you join with a captain invite code"
             btnText="Join with invite code"
             onBtn={() => navigation.navigate('JoinAsCaptain')}
           />
@@ -114,9 +117,21 @@ export default function MyTournamentScreen({ navigation }: any) {
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                     <AppIcon emoji="🏢" size={13} color={COLORS.textSecondary} />
-                    <Text style={[styles.cardSub, { marginBottom: 0 }]}>{item.organisationName}</Text>
+                    <Text style={[styles.cardSub, { marginBottom: 0 }]}>Organiser: {item.organisationName}</Text>
               </View>
-                    {item.venue ? (
+                    {(item as any).myTeamName ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                  <AppIcon emoji="👕" size={13} color={COLORS.textSecondary} />
+                  <Text style={[styles.cardSub, { marginBottom: 0 }]}>Your team: {(item as any).myTeamName}</Text>
+                </View>
+              ) : null}
+              {(item as any).captainName ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                  <AppIcon emoji="©️" size={13} color={COLORS.textSecondary} />
+                  <Text style={[styles.cardSub, { marginBottom: 0 }]}>Captain: {(item as any).captainName}</Text>
+                </View>
+              ) : null}
+              {item.venue ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                 <AppIcon emoji="📍" size={13} color={COLORS.textSecondary} />
                 <Text style={[styles.cardSub, { marginBottom: 0 }]}>{item.venue}</Text>

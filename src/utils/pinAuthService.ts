@@ -225,12 +225,13 @@ export const changePin = async (phone: string, oldPin: string, newPin: string): 
 export const startForgotPasswordOtp = async (phone: string) => {
   const key = normalizePhone(phone);
   if (!isValidPhoneFormat(key)) return { success: false, error: PHONE_ERROR };
-  const exists = await checkPhoneExists(key);
+  // The account check and the rate-limit check do not depend on each other, so run them
+  // together. This removes one full database round trip before the SMS is requested.
+  const [exists, rateCheck] = await Promise.all([checkPhoneExists(key), checkOtpRateLimit(key)]);
   if (!exists) {
     return { success: false, error: 'No account found for this number.' };
   }
 
-  const rateCheck = await checkOtpRateLimit(key);
   if (!rateCheck.allowed) {
     if (rateCheck.secondsUntilResend) {
       return { success: false, error: 'Please wait ' + rateCheck.secondsUntilResend + ' seconds before requesting another OTP.', cooldown: rateCheck.secondsUntilResend };
@@ -240,7 +241,8 @@ export const startForgotPasswordOtp = async (phone: string) => {
 
   try {
     const confirmation = await auth().signInWithPhoneNumber('+91' + key);
-    await recordOtpSent(key);
+    // The SMS is already on its way. Do not make the user wait for the counter to be saved.
+    recordOtpSent(key).catch((e: any) => console.warn('recordOtpSent failed:', e?.code));
     return { success: true, confirmation };
   } catch (e: any) {
     // Log the error code only — never the phone number or message text.

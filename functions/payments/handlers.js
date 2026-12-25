@@ -19,6 +19,16 @@ const getPlans = () => listPlans().map((p) => ({
 }));
 
 // ── Create order ────────────────────────────────────────────
+const OPEN_ORDER_MS = 20 * 60 * 1000;
+const RAZORPAY_TIMEOUT_MS = 20 * 1000;
+
+// Razorpay calls have no timeout of their own. Without this a slow call hangs until the
+// whole function times out and the app sees DEADLINE_EXCEEDED.
+const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new PayError('deadline-exceeded', 'Payment service is slow. Please try again.')), ms);
+  promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+});
+
 const createOrder = async (deps, uid, { planId, matchId } = {}) => {
   requireUid(uid);
   const { store, rzp, secrets, now } = deps;
@@ -35,17 +45,29 @@ const createOrder = async (deps, uid, { planId, matchId } = {}) => {
     if (L.hasAccess({ matches: summary && summary.matches }, matchId, now())) fail('already-exists', 'This match is already covered by your plan.');
   }
 
-  const order = await rzp.orders.create({
+  // A retry (or a double tap) must not create a second order. If this user already has an
+  // unpaid order for the same plan and match from the last 20 minutes, hand that one back.
+  const slot = `openOrders/${uid}/${plan.id}_${plan.scope === 'match' ? matchId : 'all'}`;
+  const openId = await store.get(slot);
+  if (openId) {
+    const prev = await store.get(`payments/${openId}`);
+    if (prev && prev.status === 'created' && now() - prev.createdAt < OPEN_ORDER_MS) {
+      return { orderId: prev.orderId, amount: prev.amount, currency: prev.currency, keyId: secrets.keyId, planName: prev.planName, reused: true };
+    }
+  }
+
+  const order = await withTimeout(rzp.orders.create({
     amount: plan.amount, currency: plan.currency,
     receipt: `cs_${uid.slice(-10)}_${now()}`.slice(0, 40),
     notes: { uid, planId: plan.id, matchId: matchId || '' },
-  });
+  }), RAZORPAY_TIMEOUT_MS);
   await store.set(`payments/${order.id}`, {
     orderId: order.id, uid, planId: plan.id, planName: plan.name, scope: plan.scope,
     matchId: plan.scope === 'match' ? matchId : null,
     amount: plan.amount, currency: plan.currency, status: 'created', createdAt: now(),
   });
   await store.set(`userPayments/${uid}/${order.id}`, true);
+  await store.set(slot, order.id);
   return { orderId: order.id, amount: plan.amount, currency: plan.currency, keyId: secrets.keyId, planName: plan.name };
 };
 

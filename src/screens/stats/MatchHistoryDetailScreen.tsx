@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, Alert, TextInput } from 'react-native';import { getMatchHistory, canManageMatch, getPlayerPublicProfiles } from '../../utils/firebase';
 import { getPartnerships } from '../../utils/matchAnalytics';
 import { AdBanner } from '../../components/AdPlaceholder';
-import { showInterstitial, getAdConfig } from '../../ads/AdService';
-import { needsHistoryAd } from '../../ads/adConfig';
+import { showInterstitial } from '../../ads/AdService';
 import { parseDateInput, formatDateInput, validateWindow } from '../../utils/newsWindow';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW, GRADIENTS } from '../../constants/theme';
 import Header from '../../components/Header';
 import AppIcon from '../../components/AppIcon';
+import DateField from '../../components/DateField';
 
 // Partnerships come from the rules engine.
 //
@@ -26,9 +26,9 @@ const partnershipsFor = (inn: any, players: any[], match: any) =>
 
 type SortKey = 'runs' | 'avg' | 'sr' | 'wickets' | 'eco' | 'bowlAvg';
 type DateFilter = 'today' | 'week' | 'month60' | 'custom' | 'lifetime';
-// Today, 7 days and 60 days are free of ads. Lifetime and Custom Range show one
+// Today and 7 days have no ad. Last 60 days, Lifetime and Custom Range each show one
 // interstitial (when enabled in Remote Config) before the results.
-const FREE_TIERS: DateFilter[] = ['today', 'week', 'month60'];
+const FREE_TIERS: DateFilter[] = ['today', 'week'];
 
 export default function MatchHistoryDetailScreen({ navigation }: any) {
   const [matches, setMatches] = useState<any[]>([]);
@@ -89,6 +89,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     setShowDateDropdown(false);
     if (FREE_TIERS.includes(tier)) { setDateFilter(tier); return; }
     if (tier === 'custom') { setShowRangeModal(true); return; }
+    if (tier === 'month60') { await showInterstitial('match_history', 'month60'); setDateFilter(tier); return; }
     // Lifetime: one interstitial per session, then the results. Never blocks.
     await showInterstitial('lifetime_stats', 'lifetime');
     setDateFilter('lifetime');
@@ -103,10 +104,8 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     const start = parseDateInput(rangeStartText) as number;
     const end = parseDateInput(rangeEndText, true) as number;
     setShowRangeModal(false);
-    // A range that only covers the recent days (inside the free window) needs no ad.
-    if (needsHistoryAd(start, getAdConfig())) {
-      await showInterstitial('custom_range_stats', `${start}-${end}`);
-    }
+    // One interstitial per range, including ranges older than 60 days. Never blocks if ads are off.
+    await showInterstitial('custom_range_stats', `${start}-${end}`);
     setRange({ start, end });
     setDateFilter('custom');
   };
@@ -758,12 +757,10 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
         <View style={s.dropdownOverlay}>
           <View style={[s.dropdownMenu, { padding: SPACING.lg, minWidth: 280 }]}>
             <Text style={{ ...TYPE.title, color: COLORS.text, textAlign: 'center', marginBottom: SPACING.sm }}>Custom Date Range</Text>
-            <TextInput style={{ backgroundColor: COLORS.card2, color: COLORS.text, padding: 12, borderRadius: RADIUS.md, marginBottom: 8 }}
-              placeholder="Start date, e.g. 2026-01-01" placeholderTextColor={COLORS.textMuted}
-              value={rangeStartText} onChangeText={setRangeStartText} keyboardType="numbers-and-punctuation" maxLength={10} />
-            <TextInput style={{ backgroundColor: COLORS.card2, color: COLORS.text, padding: 12, borderRadius: RADIUS.md }}
-              placeholder="End date, e.g. 2026-06-30" placeholderTextColor={COLORS.textMuted}
-              value={rangeEndText} onChangeText={setRangeEndText} keyboardType="numbers-and-punctuation" maxLength={10} />
+            <Text style={{ ...TYPE.caption, color: COLORS.textSecondary, marginBottom: 4 }}>From</Text>
+            <DateField format="ISO" value={rangeStartText} onChange={setRangeStartText} placeholder="Select start date" max={rangeEndText || undefined} style={{ marginBottom: 8 }} />
+            <Text style={{ ...TYPE.caption, color: COLORS.textSecondary, marginBottom: 4 }}>To</Text>
+            <DateField format="ISO" value={rangeEndText} onChange={setRangeEndText} placeholder="Select end date" min={rangeStartText || undefined} />
             <TouchableOpacity style={{ backgroundColor: COLORS.primary, padding: 14, borderRadius: RADIUS.md, alignItems: 'center', marginTop: SPACING.md }} onPress={applyCustomRange}>
               <Text style={{ ...TYPE.button, color: COLORS.onPrimary }}>Show Statistics</Text>
             </TouchableOpacity>

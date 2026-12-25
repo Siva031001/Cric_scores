@@ -14,15 +14,18 @@ import {
   buildOverlayUrl, buildOverlayPreviewUrl, uploadLocalImageToStorage, OverlayRecord, OverlayView,
 } from '../../utils/firebase';
 import { checkAccess } from '../../utils/broadcast';
+import PlanPurchase from '../../components/PlanPurchase';
+
+const DEMO = '__demo__';
 
 // Live Score Broadcast (also the free Graphics Preview when opened with previewOnly)
 // Live Score Ticker Studio: pick a match -> pick a template -> customise ->
 // preview -> generate ONE permanent link and paste it into OBS / vMix / etc.
 // Only the match's scorer can open this (checked here and by database rules).
 export default function TickerStudioScreen({ navigation, route }: any) {
-  // previewOnly = Streaming > Free Graphics Preview: sample data, no match, no link.
-  const previewOnly = !!route?.params?.previewOnly;
-  const [matchId, setMatchId] = useState<string | null>(previewOnly ? '__demo__' : (route?.params?.matchId ?? null));
+  // Preview = sample data, no real match, no production link. Free for everyone.
+  const [matchId, setMatchId] = useState<string | null>(route?.params?.previewOnly ? DEMO : (route?.params?.matchId ?? null));
+  const previewOnly = matchId === DEMO;
   const [access, setAccess] = useState<'checking' | 'yes' | 'no'>('checking');
   const [match, setMatch] = useState<any>(null);
   const [myMatches, setMyMatches] = useState<any[] | null>(null);
@@ -124,9 +127,14 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   if (!matchId) {
     return (
       <View style={s.container}>
-        <Header title={previewOnly ? "Free Graphics Preview" : "Live Score Broadcast"} onBack={() => navigation.goBack()} />
+        <Header title="Live Score Broadcast" onBack={() => navigation.goBack()} />
         <ScrollView contentContainerStyle={s.content}>
-          <Text style={s.lead}>Choose a match you score. You get one permanent link per match.</Text>
+          <TouchableOpacity style={s.previewCard} onPress={() => setMatchId(DEMO)}>
+            <Text style={s.tplName}>Preview all graphics (free)</Text>
+            <Text style={s.note}>Try every template, bar design, font and colour with sample match data. No payment needed.</Text>
+          </TouchableOpacity>
+          <Text style={s.lead}>Or choose a match you score</Text>
+          <Text style={s.note}>You get a production link for each match you broadcast, once you have a plan.</Text>
           {myMatches === null ? <ActivityIndicator color={COLORS.primary} style={{ marginTop: 30 }} /> : myMatches.length === 0 ? (
             <Text style={s.note}>No live or upcoming matches that you score. Start a match first, then come back.</Text>
           ) : myMatches.map((m) => (
@@ -155,7 +163,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
 
   return (
     <View style={s.container}>
-      <Header title={previewOnly ? "Free Graphics Preview" : "Live Score Broadcast"} onBack={() => navigation.goBack()} />
+      <Header title={previewOnly ? "Free Graphics Preview" : "Live Score Broadcast"} onBack={() => (previewOnly && !route?.params?.previewOnly ? setMatchId(null) : navigation.goBack())} />
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <Text style={s.lead}>{previewOnly ? 'Sample match — try every graphic, font and colour for free.' : match ? `${match.team1} vs ${match.team2}` : 'Loading…'}</Text>
 
@@ -251,9 +259,15 @@ export default function TickerStudioScreen({ navigation, route }: any) {
             <Text style={s.tplName}>{access === 'checking' && !previewOnly ? 'Checking your plan…' : 'Unlock to get your overlay link'}</Text>
             <Text style={s.note}>Previewing is always free. A link for OBS, vMix and other software needs a broadcast plan.</Text>
             {(previewOnly || access === 'no') && (
-              <TouchableOpacity style={s.primary} onPress={() => navigation.navigate('StreamingPlans', { matchId: previewOnly ? undefined : matchId })}>
-                <Text style={s.primaryTxt}>View Plans & Unlock</Text>
-              </TouchableOpacity>
+              <PlanPurchase
+                matchId={previewOnly ? null : matchId}
+                onPaid={({ matchId: paidFor }) => {
+                  // The backend has verified the payment. Leave the preview and open the real match.
+                  if (previewOnly) { setAccess('checking'); setMatchId(paidFor); return; }
+                  setAccess('checking');
+                  checkAccess(matchId).then((ok) => setAccess(ok ? 'yes' : 'no'));
+                }}
+              />
             )}
           </View>
         ) : (
@@ -310,6 +324,7 @@ const s = StyleSheet.create({
   h: { ...TYPE.h2, color: COLORS.text, marginTop: SPACING.lg },
   note: { ...TYPE.body, fontSize: 12, color: COLORS.textSecondary },
   link: { ...TYPE.body, fontSize: 13, fontWeight: '700', color: COLORS.blue },
+  previewCard: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.primary + '66', gap: 4 },
   matchRow: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.border },
   matchTitle: { ...TYPE.title, color: COLORS.text },
   previewBox: { width: '100%', aspectRatio: 16 / 9, borderRadius: RADIUS.md, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.border, backgroundColor: '#1f2937' },

@@ -20,10 +20,10 @@ export default function ThemeSelectorScreen({ route, navigation }: any) {
     if (isPremium) {
       Alert.alert(
         'Premium Theme',
-        'This theme is part of the Premium pack. Unlock it from Streaming Plans.',
+        'This theme is part of the Premium pack. Unlock it from Live Score Broadcast.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'View Plans', onPress: () => navigation.navigate('StreamingPlans') },
+          { text: 'View Plans', onPress: () => navigation.navigate('TickerStudio') },
         ]
       );
       return;

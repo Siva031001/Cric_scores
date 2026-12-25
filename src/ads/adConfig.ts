@@ -1,4 +1,4 @@
-// The 14 Remote Config parameters for ads, with safe defaults.
+// The 15 Remote Config parameters for ads, with safe defaults.
 // Ads stay OFF until ads_enabled is switched on in the Firebase console.
 
 export interface AdConfig {
@@ -7,6 +7,7 @@ export interface AdConfig {
   tournament_interstitial_ads_enabled: boolean;
   match_history_interstitial_ads_enabled: boolean;
   scorecard_pdf_interstitial_ads_enabled: boolean;
+  news_poster_interstitial_ads_enabled: boolean;
   lifetime_stats_interstitial_ads_enabled: boolean;
   custom_range_stats_interstitial_ads_enabled: boolean;
   match_history_ad_threshold_days: number;
@@ -25,6 +26,7 @@ export const AD_DEFAULTS: AdConfig = {
   tournament_interstitial_ads_enabled: true,
   match_history_interstitial_ads_enabled: true,
   scorecard_pdf_interstitial_ads_enabled: true,
+  news_poster_interstitial_ads_enabled: true,
   lifetime_stats_interstitial_ads_enabled: true,
   custom_range_stats_interstitial_ads_enabled: true,
   match_history_ad_threshold_days: 60,
@@ -37,7 +39,7 @@ export const AD_DEFAULTS: AdConfig = {
 };
 
 export type InterstitialPlacement =
-  | 'tournament' | 'match_history' | 'scorecard_pdf' | 'lifetime_stats' | 'custom_range_stats';
+  | 'tournament' | 'match_history' | 'scorecard_pdf' | 'lifetime_stats' | 'custom_range_stats' | 'news_poster';
 
 export const PLACEMENT_FLAG: Record<InterstitialPlacement, keyof AdConfig> = {
   tournament: 'tournament_interstitial_ads_enabled',
@@ -45,6 +47,7 @@ export const PLACEMENT_FLAG: Record<InterstitialPlacement, keyof AdConfig> = {
   scorecard_pdf: 'scorecard_pdf_interstitial_ads_enabled',
   lifetime_stats: 'lifetime_stats_interstitial_ads_enabled',
   custom_range_stats: 'custom_range_stats_interstitial_ads_enabled',
+  news_poster: 'news_poster_interstitial_ads_enabled',
 };
 
 /** Reads every key from a Remote Config-like getter; bad or missing values fall back to defaults. */

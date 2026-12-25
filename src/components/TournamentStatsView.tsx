@@ -6,12 +6,37 @@ import {
   BatRow, BowlRow, BatSort, BowlSort,
 } from '../utils/tournamentStats';
 
-const BAT_SORTS: [BatSort, string][] = [['runs', 'Runs'], ['average', 'Avg'], ['strikeRate', 'SR'], ['sixes', '6s']];
-const BOWL_SORTS: [BowlSort, string][] = [['wickets', 'Wkts'], ['economy', 'Econ'], ['average', 'Avg']];
+export interface FieldRow { key: string; name: string; team: string; catches: number; runOuts: number; stumpings: number }
+type Col = { label: string; w: number; sort?: string; get: (r: any) => string };
 
-// Batting / Bowling tabs for one tournament: leader, team filter, player
-// search, sorting, and a detail card with every column for a tapped player.
-export default function TournamentStatsView({ matches, kind }: { matches: any[]; kind: 'batting' | 'bowling' }) {
+// Column headers double as sort buttons (tap to sort). The first column is the key stat.
+const BAT_COLS: Col[] = [
+  { label: 'Inn', w: 34, get: (r: BatRow) => String(r.innings) },
+  { label: 'Runs', w: 46, sort: 'runs', get: (r: BatRow) => String(r.runs) },
+  { label: 'HS', w: 42, get: (r: BatRow) => `${r.highest}${r.highestNotOut ? '*' : ''}` },
+  { label: 'Avg', w: 46, sort: 'average', get: (r: BatRow) => fmt(r.average) },
+  { label: 'SR', w: 48, sort: 'strikeRate', get: (r: BatRow) => fmt(r.strikeRate, 1) },
+  { label: '6s', w: 34, sort: 'sixes', get: (r: BatRow) => String(r.sixes) },
+];
+const BOWL_COLS: Col[] = [
+  { label: 'Inn', w: 34, get: (r: BowlRow) => String(r.innings) },
+  { label: 'Ov', w: 42, get: (r: BowlRow) => oversText(r.legalBalls) },
+  { label: 'Wkts', w: 44, sort: 'wickets', get: (r: BowlRow) => String(r.wickets) },
+  { label: 'Econ', w: 46, sort: 'economy', get: (r: BowlRow) => fmt(r.economy) },
+  { label: 'Avg', w: 46, sort: 'average', get: (r: BowlRow) => fmt(r.average) },
+  { label: 'Best', w: 44, get: (r: BowlRow) => (r.bestR === null ? '-' : `${r.bestW}/${r.bestR}`) },
+];
+const FIELD_COLS: Col[] = [
+  { label: 'Ct', w: 44, get: (r: FieldRow) => String(r.catches) },
+  { label: 'RO', w: 44, get: (r: FieldRow) => String(r.runOuts) },
+  { label: 'St', w: 44, get: (r: FieldRow) => String(r.stumpings) },
+  { label: 'Total', w: 54, get: (r: FieldRow) => String(r.catches + r.runOuts + r.stumpings) },
+];
+const MEDAL = ['#F5B301', '#B8C0CC', '#CD7F32'];
+
+// Batting / Bowling / Fielding tables for one tournament: leader card, team filter,
+// player search, tap a column header to sort, tap a row for every number for that player.
+export default function TournamentStatsView({ matches, kind, fielding = [] }: { matches: any[]; kind: 'batting' | 'bowling' | 'fielding'; fielding?: FieldRow[] }) {
   const stats = useMemo(() => buildTournamentStats(matches), [matches]);
   const [team, setTeam] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -19,68 +44,68 @@ export default function TournamentStatsView({ matches, kind }: { matches: any[];
   const [bowlSort, setBowlSort] = useState<BowlSort>('wickets');
   const [open, setOpen] = useState<BatRow | BowlRow | null>(null);
 
-  const rows = kind === 'batting' ? stats.batting : stats.bowling;
-  const teams = useMemo(() => Array.from(new Set(rows.map(r => r.team))).sort(), [rows]);
-  const list = kind === 'batting'
-    ? sortBatting(filterRows(stats.batting, team, q), batSort)
-    : sortBowling(filterRows(stats.bowling, team, q), bowlSort);
+  const rows: any[] = kind === 'batting' ? stats.batting : kind === 'bowling' ? stats.bowling : fielding;
+  const teams = useMemo(() => Array.from(new Set(rows.map(r => r.team).filter(Boolean))).sort() as string[], [rows]);
+  const filtered = filterRows(rows as any, team, q) as any[];
+  const list: any[] = kind === 'batting' ? sortBatting(filtered, batSort)
+    : kind === 'bowling' ? sortBowling(filtered, bowlSort)
+    : [...filtered].sort((a, b) => (b.catches + b.runOuts + b.stumpings) - (a.catches + a.runOuts + a.stumpings));
+  const cols = kind === 'batting' ? BAT_COLS : kind === 'bowling' ? BOWL_COLS : FIELD_COLS;
+  const cur = kind === 'batting' ? batSort : kind === 'bowling' ? bowlSort : '';
 
-  const topBat = kind === 'batting' ? sortBatting(stats.batting, 'runs')[0] : null;
-  const topBowl = kind === 'bowling' ? sortBowling(stats.bowling, 'wickets')[0] : null;
-
-  const sorts: [string, string][] = kind === 'batting' ? BAT_SORTS : BOWL_SORTS;
-  const cur = kind === 'batting' ? batSort : bowlSort;
+  const best = list[0];
+  const leaderLabel = kind === 'batting' ? 'Most runs' : kind === 'bowling' ? 'Most wickets' : 'Most dismissals';
+  const leaderValue = !best ? '' : kind === 'batting' ? `${best.runs} runs` : kind === 'bowling' ? `${best.wickets} wickets` : `${best.catches + best.runOuts + best.stumpings} dismissals`;
+  const setSort = (k: string) => (kind === 'batting' ? setBatSort(k as BatSort) : setBowlSort(k as BowlSort));
 
   return (
     <View>
-      {(topBat || topBowl) && (
+      {best && cur === (kind === 'batting' ? 'runs' : kind === 'bowling' ? 'wickets' : '') && (
         <View style={s.leader}>
-          <Text style={s.leaderLbl}>{kind === 'batting' ? 'Leading run scorer' : 'Leading wicket taker'}</Text>
-          <Text style={s.leaderName}>{(topBat ?? topBowl)!.name} ({(topBat ?? topBowl)!.team})</Text>
-          <Text style={s.leaderVal}>{topBat ? `${topBat.runs} runs` : `${topBowl!.wickets} wickets`}</Text>
+          <Text style={s.leaderLbl}>{leaderLabel}</Text>
+          <Text style={s.leaderName}>{best.name}{best.team ? ` (${best.team})` : ''}</Text>
+          <Text style={s.leaderVal}>{leaderValue}</Text>
         </View>
       )}
 
       <TextInput style={s.search} placeholder="Search player" placeholderTextColor={COLORS.textMuted} value={q} onChangeText={setQ} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-        {[null, ...teams].map(t => (
-          <TouchableOpacity key={t ?? 'all'} style={[s.chip, team === t && s.chipOn]} onPress={() => setTeam(t)}>
-            <Text style={[s.chipTxt, team === t && s.chipTxtOn]}>{t ?? 'All teams'}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-      <View style={s.sortRow}>
-        <Text style={s.sortLbl}>Sort</Text>
-        {sorts.map(([k, label]) => (
-          <TouchableOpacity key={k} style={[s.chip, cur === k && s.chipOn]} onPress={() => (kind === 'batting' ? setBatSort(k as BatSort) : setBowlSort(k as BowlSort))}>
-            <Text style={[s.chipTxt, cur === k && s.chipTxtOn]}>{label}</Text>
+      {teams.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+          {[null, ...teams].map(t => (
+            <TouchableOpacity key={t ?? 'all'} style={[s.chip, team === t && s.chipOn]} onPress={() => setTeam(t)}>
+              <Text style={[s.chipTxt, team === t && s.chipTxtOn]}>{t ?? 'All teams'}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
+      <View style={s.table}>
+        <View style={[s.row, s.headRow]}>
+          <Text style={[s.hCell, { width: 26 }]}>#</Text>
+          <Text style={[s.hCell, { flex: 1, textAlign: 'left' }]}>Player</Text>
+          {cols.map(c => c.sort ? (
+            <TouchableOpacity key={c.label} style={{ width: c.w }} onPress={() => setSort(c.sort!)}>
+              <Text style={[s.hCell, cur === c.sort && s.hCellOn]}>{c.label}{cur === c.sort ? ' ▼' : ''}</Text>
+            </TouchableOpacity>
+          ) : <Text key={c.label} style={[s.hCell, { width: c.w }]}>{c.label}</Text>)}
+        </View>
+        {list.length === 0 ? <Text style={s.empty}>No players found</Text> : list.map((r, i) => (
+          <TouchableOpacity key={r.key} disabled={kind === 'fielding'} style={[s.row, i % 2 === 1 && s.rowAlt, i === 0 && s.rowTop]} onPress={() => setOpen(r)} activeOpacity={0.7}>
+            <View style={[s.rankDot, i < 3 && { backgroundColor: MEDAL[i] }]}><Text style={[s.rankTxt, i < 3 && { color: '#000' }]}>{i + 1}</Text></View>
+            <View style={{ flex: 1, paddingRight: 4 }}>
+              <Text style={s.name} numberOfLines={1}>{r.name}</Text>
+              {!!r.team && <Text style={s.team} numberOfLines={1}>{r.team}</Text>}
+            </View>
+            {cols.map(c => <Text key={c.label} style={[s.cell, { width: c.w }, (!!c.sort && c.sort === cur) && s.cellOn]}>{c.get(r)}</Text>)}
           </TouchableOpacity>
         ))}
       </View>
-
-      {list.length === 0 ? <Text style={s.empty}>No players found</Text> : list.map((r, i) => (
-        <TouchableOpacity key={r.key} style={s.card} onPress={() => setOpen(r)}>
-          <View style={s.head}>
-            <Text style={s.rank}>{i + 1}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={s.name} numberOfLines={1}>{r.name}</Text>
-              <Text style={s.team} numberOfLines={1}>{r.team}</Text>
-            </View>
-            <Text style={s.big}>{kind === 'batting' ? (r as BatRow).runs : (r as BowlRow).wickets}</Text>
-          </View>
-          {kind === 'batting' ? (
-            <Text style={s.sub}>Inn {(r as BatRow).innings} • Avg {fmt((r as BatRow).average)} • SR {fmt((r as BatRow).strikeRate, 1)} • HS {(r as BatRow).highest}{(r as BatRow).highestNotOut ? '*' : ''}</Text>
-          ) : (
-            <Text style={s.sub}>Inn {(r as BowlRow).innings} • Ov {oversText((r as BowlRow).legalBalls)} • Econ {fmt((r as BowlRow).economy)} • Best {(r as BowlRow).bestR === null ? '-' : `${(r as BowlRow).bestW}/${(r as BowlRow).bestR}`}</Text>
-          )}
-        </TouchableOpacity>
-      ))}
 
       <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
         <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={() => setOpen(null)}>
           <View style={s.sheet}>
             {open && <>
-              <Text style={s.name}>{open.name}</Text>
+              <Text style={s.sheetName}>{open.name}</Text>
               <Text style={s.team}>{open.team}</Text>
               {(kind === 'batting' ? batLines(open as BatRow) : bowlLines(open as BowlRow)).map(([k, v]) => (
                 <View key={k} style={s.line}><Text style={s.lineK}>{k}</Text><Text style={s.lineV}>{v}</Text></View>
@@ -116,18 +141,23 @@ const s = StyleSheet.create({
   chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   chipTxt: { ...TYPE.caption, color: COLORS.textSecondary },
   chipTxtOn: { color: COLORS.onPrimary, fontWeight: 'bold' },
-  sortRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  sortLbl: { ...TYPE.label, color: COLORS.textSecondary, marginRight: 8 },
-  empty: { ...TYPE.body, color: COLORS.textMuted, textAlign: 'center', marginTop: 20 },
-  card: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, padding: 12, marginBottom: 8 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rank: { ...TYPE.label, color: COLORS.textMuted, width: 22 },
-  name: { ...TYPE.bodyStrong, color: COLORS.text },
-  team: { ...TYPE.caption, color: COLORS.textSecondary },
-  big: { ...TYPE.h2, color: COLORS.primary },
-  sub: { ...TYPE.caption, color: COLORS.textSecondary, marginTop: 6 },
+  empty: { ...TYPE.body, color: COLORS.textMuted, textAlign: 'center', marginVertical: 20 },
+  table: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.borderSoft },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 8 },
+  rowAlt: { backgroundColor: COLORS.card2 },
+  rowTop: { backgroundColor: COLORS.primarySoft },
+  headRow: { backgroundColor: COLORS.card2, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  hCell: { ...TYPE.label, fontSize: 10, color: COLORS.textSecondary, textAlign: 'center' },
+  hCellOn: { color: COLORS.primary },
+  cell: { ...TYPE.body, fontSize: 13, color: COLORS.text, textAlign: 'center' },
+  cellOn: { color: COLORS.primary, fontWeight: 'bold' },
+  rankDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginRight: 4, backgroundColor: COLORS.card2 },
+  rankTxt: { ...TYPE.label, fontSize: 10, color: COLORS.textSecondary },
+  name: { ...TYPE.bodyStrong, fontSize: 13, color: COLORS.text },
+  team: { ...TYPE.caption, fontSize: 10, color: COLORS.textSecondary },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: SPACING.lg },
   sheet: { backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.lg },
+  sheetName: { ...TYPE.title, color: COLORS.text },
   line: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: COLORS.borderSoft },
   lineK: { ...TYPE.body, color: COLORS.textSecondary },
   lineV: { ...TYPE.bodyStrong, color: COLORS.text },

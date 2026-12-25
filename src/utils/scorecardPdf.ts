@@ -58,24 +58,32 @@ const inningsHtml = (
 export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers): string => `
 <html><head><meta charset="utf-8"><style>
   body { font-family: Helvetica, Arial, sans-serif; color: #111; padding: 8px; }
-  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 18px 0 6px; border-bottom: 2px solid #1a6fa8; padding-bottom: 4px; }
-  .score { float: right; } .meta { color: #555; font-size: 12px; margin-bottom: 6px; }
+  .wm { position: fixed; top: 42%; left: 0; width: 100%; text-align: center; font-size: 84px; font-weight: bold; letter-spacing: 8px;
+        color: rgba(26, 111, 168, 0.07); transform: rotate(-28deg); z-index: -1; }
+  .mid { position: absolute; top: 4px; right: 8px; font-size: 11px; color: #555; }
+  h1 { font-size: 20px; margin: 0 0 4px; text-align: center; } h2 { font-size: 16px; margin: 18px 0 6px; border-bottom: 2px solid #1a6fa8; padding-bottom: 4px; }
+  .score { float: right; } .meta { color: #555; font-size: 12px; margin-bottom: 6px; text-align: center; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 6px; }
   th { text-align: left; background: #eef3f8; padding: 5px; } td { padding: 5px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
   .n { text-align: right; width: 38px; } .b { font-weight: bold; } .sub { color: #666; font-size: 10px; }
   .extras { font-size: 11px; color: #333; margin: 2px 0 8px; } .result { font-size: 14px; font-weight: bold; margin-top: 16px; }
 </style></head><body>
+  <div class="wm">CRICSCORES</div>
+  <div class="mid">Match ID: ${esc(matchId)}</div>
   <h1>${esc(match.team1)} vs ${esc(match.team2)}</h1>
-  <div class="meta">${esc(match.venue ?? '')}${match.venue ? ' • ' : ''}Match ID: ${esc(matchId)}</div>
+  ${match.venue ? `<div class="meta">${esc(match.venue)}</div>` : ''}
   ${inningsHtml(match.team1, match.team1Players, match.team2Players, match.innings1, helpers)}
   ${match.innings2 ? inningsHtml(match.team2, match.team2Players, match.team1Players, match.innings2, helpers) : ''}
   ${match.winner ? `<div class="result">Result: ${esc(match.winner)}</div>` : ''}
   ${match.summaryText ? `<p class="extras">${esc(match.summaryText).replace(/\n/g, '<br/>')}</p>` : ''}
 </body></html>`;
 
-/** Builds a safe file name (letters, digits, dash, underscore). */
+/** One name part: letters and digits only, words joined by "_". */
+const namePart = (v: any): string => String(v ?? '').replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') || 'Team';
+
+/** cricscores_TeamA_vs_TeamB_MatchID (the .pdf ending is added when the file is written). */
 export const pdfFileName = (match: any, matchId: string) =>
-  `Scorecard_${`${match?.team1}-vs-${match?.team2}-${matchId}`.replace(/[^a-z0-9-]+/gi, '_')}`;
+  `cricscores_${namePart(match?.team1)}_vs_${namePart(match?.team2)}_${namePart(matchId)}`;
 
 /** The base64 PDF as a data link the share sheet accepts (no file path involved). */
 export const pdfDataUrl = (base64: string) => `data:application/pdf;base64,${base64}`;

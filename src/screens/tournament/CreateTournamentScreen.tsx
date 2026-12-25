@@ -5,6 +5,7 @@ import { showInterstitial } from '../../ads/AdService';
 import { createTournament, uploadLocalImageToStorage, validateTournamentDates } from '../../utils/firebase';
 import { BallType } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
+import DateField from '../../components/DateField';
 import Header from '../../components/Header';
 import ImageAdjustModal from '../../components/ImageAdjustModal';
 import TournamentBanner, { BannerAdjust } from '../../components/TournamentBanner';
@@ -129,11 +130,11 @@ export default function CreateTournamentScreen({ navigation }: any) {
           <View style={styles.dateRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Start Date *</Text>
-              <TextInput style={styles.input} placeholder="DD/MM/YYYY" placeholderTextColor={COLORS.textMuted} value={startDate} onChangeText={setStartDate} />
+              <DateField format="DMY" value={startDate} onChange={setStartDate} placeholder="Select date" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>End Date *</Text>
-              <TextInput style={styles.input} placeholder="DD/MM/YYYY" placeholderTextColor={COLORS.textMuted} value={endDate} onChangeText={setEndDate} />
+              <DateField format="DMY" value={endDate} onChange={setEndDate} placeholder="Select date" min={startDate || undefined} />
             </View>
           </View>
           <Text style={styles.dateHint}>These dates set whether the tournament shows as Upcoming, Live or Completed on the home screen.</Text>

@@ -28,7 +28,7 @@ export function AdBanner() {
       <Banner.BannerAd
         unitId={bannerUnitId()}
         size={Banner.BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
-        onAdFailedToLoad={() => setFailed(true)}
+        onAdFailedToLoad={(e: any) => { if (__DEV__) console.warn('[ads] banner failed to load:', e?.code, e?.message); setFailed(true); }}
       />
     </View>
   );

@@ -5,6 +5,15 @@ import Header from "../../components/Header";
 import AppIcon from "../../components/AppIcon";
 import Badge from "../../components/Badge";
 
+const OPTIONS = [
+  { route: "MyLiveStreams", icon: "📊", color: COLORS.purple, title: "My Live Stream", sub: "Your broadcasts by match: active, scheduled, completed and draft." },
+  { route: "TickerStudio", icon: "📺", color: COLORS.primary, title: "Live Score Broadcast", sub: "Preview graphics free, choose a plan and get your overlay link." },
+  { route: "PricingPlans", icon: "💎", color: COLORS.teal, title: "Pricing & Plans", sub: "Plans, prices, validity and what is included." },
+  { route: "MyPurchases", icon: "🧾", color: COLORS.teal, title: "My Purchases", sub: "Active plan, invoices, refunds and payment support." },
+  // Kept because this is the only way into it. For viewers, not for broadcasters.
+  { route: "LiveView", icon: "🔎", color: COLORS.blue, title: "Join by Match ID", sub: "Enter a Match ID shared by a scorer to follow live score updates." },
+];
+
 export default function LiveStreamScreen({ navigation }: any) {
   return (
     <View style={s.container}>
@@ -24,61 +33,18 @@ export default function LiveStreamScreen({ navigation }: any) {
         </View>
 
         <View style={s.optionsBox}>
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("TickerStudio")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.primary + "33"}, SHADOW.glow(COLORS.primary)]}>
-              <AppIcon emoji="📺" size={22} color={COLORS.primary} />
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>Live Score Broadcast</Text>
-              <Text style={s.optSub}>Score overlays for OBS, vMix and other streaming software.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("LiveView")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.blue + "33"}, SHADOW.glow(COLORS.blue)]}>
-              <Text style={[s.optIconTxt, {color: COLORS.blue}]}>ID</Text>
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>Join by Match ID</Text>
-              <Text style={s.optSub}>Enter a Match ID shared by scorer to follow live score updates.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
-
-          {/* NEW: My Live Streams — organizer's stream history/status view */}
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("MyLiveStreams")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.purple + "33"}, SHADOW.glow(COLORS.purple)]}>
-              <AppIcon emoji="📊" size={22} color={COLORS.purple} />
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>My Live Stream</Text>
-              <Text style={s.optSub}>View active, scheduled, completed, and draft live streams.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
-
-          {/* NEW: Streaming Plans — pricing page, Coming Soon */}
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("StreamingPlans")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.teal + "33"}, SHADOW.glow(COLORS.teal)]}>
-              <Text style={[s.optIconTxt, {color: COLORS.teal}]}>💎</Text>
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>Streaming</Text>
-              <Text style={s.optSub}>Preview all graphics free, then view plans and unlock.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
-          <TouchableOpacity style={s.optionCard} onPress={() => navigation.navigate("MyPurchases")}>
-            <View style={[s.optIcon, {backgroundColor: COLORS.teal + "33"}, SHADOW.glow(COLORS.teal)]}>
-              <AppIcon emoji="🧾" size={22} color={COLORS.teal} />
-            </View>
-            <View style={s.optInfo}>
-              <Text style={s.optTitle}>My Purchases</Text>
-              <Text style={s.optSub}>Active plan, invoices, refunds and payment support.</Text>
-            </View>
-            <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
-          </TouchableOpacity>
+          {OPTIONS.map((o) => (
+            <TouchableOpacity key={o.route} style={s.optionCard} onPress={() => navigation.navigate(o.route)}>
+              <View style={[s.optIcon, {backgroundColor: o.color + "33"}, SHADOW.glow(o.color)]}>
+                <AppIcon emoji={o.icon} size={22} color={o.color} />
+              </View>
+              <View style={s.optInfo}>
+                <Text style={s.optTitle}>{o.title}</Text>
+                <Text style={s.optSub}>{o.sub}</Text>
+              </View>
+              <AppIcon emoji="›" size={22} color={COLORS.textMuted} style={s.optArrow} />
+            </TouchableOpacity>
+          ))}
         </View>
 
         <View style={{height: 40}} />

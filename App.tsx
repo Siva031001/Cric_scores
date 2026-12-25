@@ -24,7 +24,7 @@ import HistoryScreen from "./src/screens/match/HistoryScreen";
 import LiveViewScreen from "./src/screens/match/LiveViewScreen";
 import LiveStreamScreen from "./src/screens/match/LiveStreamScreen";
 import MyLiveStreamsScreen from "./src/screens/match/MyLiveStreamsScreen";
-import StreamingPlansScreen from "./src/screens/match/StreamingPlansScreen";
+import PricingPlansScreen from "./src/screens/broadcast/PricingPlansScreen";
 import MyPurchasesScreen from "./src/screens/broadcast/MyPurchasesScreen";
 import PublicMatchScreen from "./src/screens/match/PublicMatchScreen";
 import ProfileScreen from "./src/screens/settings/ProfileScreen";
@@ -210,7 +210,7 @@ export default function App() {
         <Stack.Screen name="LiveView"         component={LiveViewScreen} />
         <Stack.Screen name="LiveStream"       component={LiveStreamScreen} />
         <Stack.Screen name="MyLiveStreams"    component={MyLiveStreamsScreen} />
-        <Stack.Screen name="StreamingPlans"   component={StreamingPlansScreen} />
+        <Stack.Screen name="PricingPlans"     component={PricingPlansScreen} />
         <Stack.Screen name="MyPurchases"      component={MyPurchasesScreen} />
         <Stack.Screen name="StreamingDashboard" component={StreamingDashboardScreen} />
         <Stack.Screen name="ThemeSelector" component={ThemeSelectorScreen} />

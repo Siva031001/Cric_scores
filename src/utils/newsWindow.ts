@@ -26,13 +26,22 @@ export const formatDateInput = (ms?: number | null): string => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-/** Returns an error message, or null when the window is valid (both dates optional). */
-export const validateWindow = (startText: string, endText: string): string | null => {
+/**
+ * Returns an error message, or null when the window is valid.
+ * required: both dates must be chosen (News Feed posters).
+ * endNotBefore: the end day cannot be earlier than this time (a new poster cannot already be over).
+ */
+export const validateWindow = (
+  startText: string, endText: string, opts: { required?: boolean; endNotBefore?: number } = {},
+): string | null => {
   const s = startText.trim(), e = endText.trim();
+  if (opts.required && !s) return 'Select a start date';
+  if (opts.required && !e) return 'Select an end date';
   const start = s ? parseDateInput(s) : null;
   const end = e ? parseDateInput(e, true) : null;
   if (s && start === null) return 'Start date must look like 2026-12-31';
   if (e && end === null) return 'End date must look like 2026-12-31';
   if (start !== null && end !== null && end < start) return 'End date cannot be before the start date';
+  if (end !== null && opts.endNotBefore !== undefined && end < opts.endNotBefore) return 'End date cannot be in the past';
   return null;
 };

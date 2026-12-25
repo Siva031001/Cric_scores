@@ -46,7 +46,9 @@ export const initAds = (): Promise<void> => {
       await rc.setConfigSettings({ minimumFetchIntervalMillis: __DEV__ ? 0 : 3_600_000 });
       await rc.fetchAndActivate().catch(() => {});
       config = parseAdConfig((k) => rc.getValue(k));
-    } catch { config = AD_DEFAULTS; }
+    } catch (e: any) { if (__DEV__) console.warn('[ads] remote config failed, ads stay off:', e?.message); config = AD_DEFAULTS; }
+    // Why a banner may be a placeholder: the first two lines are the usual reason.
+    if (__DEV__) console.log('[ads] ads_enabled=%s banner_ads_enabled=%s', config.ads_enabled, config.banner_ads_enabled);
     if (!config.ads_enabled) return;
     const L = lib();
     if (!L) return;

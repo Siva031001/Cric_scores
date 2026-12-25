@@ -3,7 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, TextInput,
 import { launchImageLibrary } from 'react-native-image-picker';
 import { COLORS, RADIUS, SPACING, TYPE } from '../../constants/theme';
 import Header from '../../components/Header';
-import { AdRewardedGate } from '../../components/AdPlaceholder';
+import DateField from '../../components/DateField';
+import { showInterstitial } from '../../ads/AdService';
 import {
   NewsPost, subscribeToNewsFeed, isCurrentUserAdmin, createNewsPost, updateNewsPost,
   deleteNewsPost, setNewsPostStatus, getCurrentUser,
@@ -13,8 +14,9 @@ import { parseDateInput, formatDateInput, validateWindow, isInWindow } from '../
 // Add / edit / manage News Feed posters.
 //  - Everyone sees and manages their OWN posters.
 //  - Posters go live at once. Admins also see everyone's posters and can hide / restore them.
-//  - A regular user must finish the ad before the upload form unlocks
-//    (once per new poster). Admins skip the ad.
+//  - Every poster needs a start date and an end date, picked from a calendar.
+//  - After a NEW poster is published, one interstitial ad may show (Remote Config decides).
+//    Admins skip it. Editing a poster shows no ad.
 export default function NewsFeedManageScreen({ navigation, route }: any) {
   const [posts, setPosts] = useState<NewsPost[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -26,8 +28,6 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   const [startText, setStartText] = useState('');
   const [endText, setEndText] = useState('');
   const [saving, setSaving] = useState(false);
-  const [adVisible, setAdVisible] = useState(false);
-  const [adDone, setAdDone] = useState(false);
 
   const me = getCurrentUser()?.uid;
 
@@ -43,22 +43,18 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   }, [route?.params?.startNew]);
 
   const visible = isAdmin ? posts : posts.filter((p) => p.createdBy === me);
-  const needsAd = !isAdmin && !editing && !adDone;
 
   const startNew = () => {
-    setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); setAdDone(false);
+    setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); 
     setFormOpen(true);
-    if (!isAdmin) setAdVisible(true);
   };
   const startEdit = (p: NewsPost) => {
     setEditing(p); setImageUri(null); setCaption(p.caption ?? ''); setStartText(formatDateInput(p.startAt)); setEndText(formatDateInput(p.endAt)); setFormOpen(true);
   };
-  const closeForm = () => { setFormOpen(false); setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); setAdDone(false); setAdVisible(false); };
+  const closeForm = () => { setFormOpen(false); setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); };
 
   // Admin flag loads asynchronously: if the screen opened straight into "new"
   // before we knew the user is an admin, drop the ad as soon as we find out.
-  useEffect(() => { if (isAdmin) setAdVisible(false); }, [isAdmin]);
-
   const pickImage = () => {
     launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 1600, maxHeight: 1600 }, (res) => {
       if (res.assets?.[0]?.uri) setImageUri(res.assets[0].uri);
@@ -66,12 +62,13 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   };
 
   const submit = async () => {
-    if (needsAd) { setAdVisible(true); return; }
     if (!editing && !imageUri) { Alert.alert('Add a poster', 'Please choose an image first.'); return; }
-    const bad = validateWindow(startText, endText);
+    // Both dates are required. A new poster cannot already be over; an old one can still be edited.
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    const bad = validateWindow(startText, endText, { required: true, endNotBefore: editing ? undefined : todayStart.getTime() });
     if (bad) { Alert.alert('Check the dates', bad); return; }
-    const startAt = startText.trim() ? parseDateInput(startText) : null;
-    const endAt = endText.trim() ? parseDateInput(endText, true) : null;
+    const startAt = parseDateInput(startText) as number;
+    const endAt = parseDateInput(endText, true) as number;
     setSaving(true);
     try {
       if (editing) {
@@ -79,8 +76,10 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
       } else {
         await createNewsPost(imageUri as string, caption, { startAt, endAt });
       }
+      const wasNew = !editing;
       closeForm();
       Alert.alert(editing ? 'Updated' : 'Posted', 'Your poster is live on the News Feed.');
+      if (wasNew && !isAdmin) showInterstitial('news_poster').catch(() => {});
     } catch (e: any) {
       Alert.alert('Could not save poster', e?.message ?? 'Please try again.');
     } finally {
@@ -104,14 +103,7 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
           {formOpen && (
             <View style={s.form}>
               <Text style={s.formTitle}>{editing ? 'Update poster' : 'New poster'}</Text>
-              {needsAd ? (
-                <>
-                  <Text style={s.note}>Please watch the short ad to unlock the upload.</Text>
-                  <TouchableOpacity style={s.primary} onPress={() => setAdVisible(true)}>
-                    <Text style={s.primaryTxt}>Watch ad to continue</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
+              {(
                 <>
                   <TouchableOpacity style={s.picker} onPress={pickImage} activeOpacity={0.8}>
                     {imageUri || editing ? (
@@ -122,18 +114,18 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
                   </TouchableOpacity>
                   {(imageUri || editing) && <Text style={s.note}>Tap the image to change it. The whole poster is shown, nothing is cropped.</Text>}
                   <TextInput style={s.input} placeholder="Caption (optional)" placeholderTextColor={COLORS.textMuted} value={caption} onChangeText={setCaption} maxLength={140} multiline />
-                  <Text style={s.note}>Show from (optional) and show until (optional), as YYYY-MM-DD. Leave empty to show always.</Text>
-                  <TextInput style={s.input} placeholder="Start date, e.g. 2026-12-25" placeholderTextColor={COLORS.textMuted} value={startText} onChangeText={setStartText} keyboardType="numbers-and-punctuation" maxLength={10} />
-                  <TextInput style={s.input} placeholder="End date, e.g. 2026-12-31" placeholderTextColor={COLORS.textMuted} value={endText} onChangeText={setEndText} keyboardType="numbers-and-punctuation" maxLength={10} />
+                  <Text style={s.note}>The poster shows on the News Feed from the start date to the end date. Both dates are required.</Text>
+                  <Text style={s.note}>Start date</Text>
+                  <DateField format="ISO" value={startText} onChange={setStartText} placeholder="Select start date" max={endText || undefined} />
+                  <Text style={s.note}>End date</Text>
+                  <DateField format="ISO" value={endText} onChange={setEndText} placeholder="Select end date" min={startText || undefined} />
                 </>
               )}
               <View style={s.btnRow}>
                 <TouchableOpacity style={s.secondary} onPress={closeForm} disabled={saving}><Text style={s.secondaryTxt}>Cancel</Text></TouchableOpacity>
-                {!needsAd && (
-                  <TouchableOpacity style={[s.primary, { flex: 1 }, saving && { opacity: 0.6 }]} onPress={submit} disabled={saving}>
-                    {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{editing ? 'Save' : 'Publish'}</Text>}
-                  </TouchableOpacity>
-                )}
+                <TouchableOpacity style={[s.primary, { flex: 1 }, saving && { opacity: 0.6 }]} onPress={submit} disabled={saving}>
+                  {saving ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.primaryTxt}>{editing ? 'Save' : 'Publish'}</Text>}
+                </TouchableOpacity>
               </View>
             </View>
           )}
@@ -162,11 +154,6 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <AdRewardedGate
-        visible={adVisible}
-        onComplete={() => { setAdVisible(false); setAdDone(true); }}
-        onSkip={() => { setAdVisible(false); Alert.alert('Ad not finished', 'Please watch the whole ad to upload a poster.'); }}
-      />
     </View>
   );
 }

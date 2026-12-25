@@ -1,3 +1,4 @@
+import { RUN_OUT_DELIVERIES, runOutRunOptions, runsQuestion, needsAttribution, runOutDeliveryFields, RunOutDelivery, RunOutAttr } from "../../utils/runOutFlow";
 import React, { useEffect, useState, useRef } from "react";
 import { View, Text, TouchableOpacity, Pressable, StyleSheet, Alert, ScrollView, Share, ActivityIndicator, Modal, TextInput } from "react-native";
 import { subscribeToMatch, updateMatch } from "../../utils/firebase";
@@ -110,11 +111,10 @@ export default function ScoringScreen({ route, navigation }: any) {
   const [runOutEndSelected, setRunOutEndSelected] = useState<"striker"|"nonStriker"|null>(null);
   const [showRunOutRuns, setShowRunOutRuns] = useState(false);
   const [runOutRuns, setRunOutRuns] = useState(0);
-  const [runOutDelivery, setRunOutDelivery] = useState<"NORMAL"|"WIDE"|"NO_BALL">("NORMAL");
+  const [showRunOutDelivery, setShowRunOutDelivery] = useState(false);
+  const [runOutDelivery, setRunOutDelivery] = useState<RunOutDelivery>("NORMAL");
   const [showRunOutAttr, setShowRunOutAttr] = useState(false);
   const [runOutAttr, setRunOutAttr] = useState<"BATTER"|"BYE"|"LEG_BYE">("BATTER");
-  // Set when the run out was started from B / LB mode: the runs are already known to be byes / leg byes.
-  const [presetAttr, setPresetAttr] = useState<null|"BYE"|"LEG_BYE">(null);
   const [showOpenerSelect, setShowOpenerSelect] = useState(false);
   const [openerStep, setOpenerStep] = useState<"striker"|"nonStriker"|"bowler">("striker");
   const [opener1Id, setOpener1Id] = useState<number|null>(null);
@@ -512,7 +512,7 @@ useEffect(() => {
     }
     setWicketType(type);
     if (type === "Run Out") {
-      setShowRunOutPicker(true);
+      setShowRunOutDelivery(true);
       return;
     }
     if (type === "Caught" || type === "Stumped") {
@@ -520,6 +520,35 @@ useEffect(() => {
       return;
     }
     dispatchAction({ type: "WICKET", dismissal: DISMISSAL_MAP[type] ?? "UNKNOWN" });
+  };
+
+  // Out -> Run Out -> delivery type -> completed runs -> (no-ball: who scored them)
+  //   -> dismissed batter -> end -> fielder -> next batter.
+  const resetRunOut = () => {
+    setShowRunOutDelivery(false); setShowRunOutRuns(false); setShowRunOutAttr(false);
+    setShowRunOutPicker(false); setShowRunOutEnd(false); setShowRunOutFielder(false);
+    setRunOutDelivery("NORMAL"); setRunOutWhoSelected(null); setRunOutEndSelected(null);
+    setRunOutRuns(0); setRunOutAttr("BATTER");
+  };
+
+  const handleRunOutDeliverySelect = (d: RunOutDelivery) => {
+    setRunOutDelivery(d);
+    setShowRunOutDelivery(false);
+    setShowRunOutRuns(true);
+  };
+
+  const handleRunOutRunsSelect = (runs: number) => {
+    setRunOutRuns(runs);
+    setRunOutAttr("BATTER");
+    setShowRunOutRuns(false);
+    if (needsAttribution(runOutDelivery, runs)) setShowRunOutAttr(true);
+    else setShowRunOutPicker(true);
+  };
+
+  const handleRunOutAttrSelect = (attr: RunOutAttr) => {
+    setRunOutAttr(attr);
+    setShowRunOutAttr(false);
+    setShowRunOutPicker(true);
   };
 
   const handleRunOutWho = (who: "striker" | "nonStriker") => {
@@ -531,60 +560,22 @@ useEffect(() => {
   const handleRunOutEndSelect = (end: "striker" | "nonStriker") => {
     setRunOutEndSelected(end);
     setShowRunOutEnd(false);
-    setShowRunOutRuns(true);
-  };
-
-  // "Byes + Run Out" / "Leg Byes + Run Out": started from the B / LB banner.
-  const startByeRunOut = () => {
-    const attr = byeMode === "LB" ? "LEG_BYE" : "BYE";
-    setByeMode(null);
-    setPresetAttr(attr);
-    setRunOutAttr(attr);
-    setWicketType("Run Out");
-    setShowRunOutPicker(true);
-  };
-
-  const handleRunOutRunsSelect = (runs: number) => {
-    setRunOutRuns(runs);
-    if (!presetAttr) setRunOutAttr("BATTER");
-    setShowRunOutRuns(false);
-    // Who the completed runs belong to only matters when some were run — and
-    // it is already known when this started from B / LB mode.
-    if (runs > 0 && !presetAttr && runOutDelivery !== "WIDE") setShowRunOutAttr(true);
-    else setShowRunOutFielder(true);
-  };
-
-  const handleRunOutAttrSelect = (attr: "BATTER"|"BYE"|"LEG_BYE") => {
-    setRunOutAttr(attr);
-    setShowRunOutAttr(false);
     setShowRunOutFielder(true);
   };
 
   const handleRunOutFielderSelect = (fielderName: string) => {
-    setShowRunOutFielder(false);
-    const outId =
-      runOutWhoSelected === "nonStriker" ? inn?.nonStrikerId : inn?.strikerId;
-    // Wide / no-ball + run out: the engine takes the TOTAL for the ball
-    // (1 penalty run + the completed runs).
-    const illegalDelivery = runOutDelivery === "NORMAL" ? undefined : {
-      type: runOutDelivery,
-      totalRuns: 1 + runOutRuns,
-      ...(runOutDelivery === "NO_BALL" ? { attribution: runOutAttr } : {}),
-    };
+    const outId = runOutWhoSelected === "nonStriker" ? inn?.nonStrikerId : inn?.strikerId;
+    const endOut = runOutEndSelected ?? undefined;
+    const fields = runOutDeliveryFields(runOutDelivery, runOutRuns, runOutAttr);
+    resetRunOut();
     dispatchAction({
       type: "WICKET",
       dismissal: "RUN_OUT",
       playerOutId: outId,
-      endOut: runOutEndSelected ?? undefined,
+      endOut,
       fielderName,
-      ...(illegalDelivery ? { illegalDelivery } : { runsCompleted: runOutRuns, runAttribution: runOutAttr }),
+      ...fields,
     });
-    setRunOutDelivery("NORMAL");
-    setRunOutWhoSelected(null);
-    setRunOutEndSelected(null);
-    setRunOutRuns(0);
-    setRunOutAttr("BATTER");
-    setPresetAttr(null);
   };
 
   const handleCatchOrStumpFielder = (fielderName: string) => {
@@ -811,16 +802,12 @@ useEffect(() => {
   const matchCompleted = !!(match?.status === "completed");
   const ss = inn?.batsmanStats?.[statKey(inn?.strikerId)];
   const bws = inn?.bowlerStats?.[statKey(inn?.currentBowlerId)];
-  // Shown after tapping B or LB: pick the runs, OR record a run out with those byes.
+  // Shown after tapping B or LB: pick the runs. A run out is recorded under Out > Run Out.
   const byeBanner = byeMode ? (
     <View style={s.modeBanner}>
       <View style={{ flex: 1 }}>
         <Text style={s.modeTxt}>{byeMode === "LB" ? "Leg byes" : "Byes"} — tap the runs</Text>
-        <Text style={s.modeSub}>or if a batter is run out:</Text>
       </View>
-      <TouchableOpacity style={s.modeRunOut} onPress={startByeRunOut} disabled={!!(saving || matchCompleted)}>
-        <Text style={s.modeRunOutTxt}>{byeMode === "LB" ? "Leg Byes + Run Out" : "Byes + Run Out"}</Text>
-      </TouchableOpacity>
       <TouchableOpacity onPress={() => setByeMode(null)}><Text style={s.modeCancel}>Cancel</Text></TouchableOpacity>
     </View>
   ) : null;
@@ -1255,26 +1242,30 @@ useEffect(() => {
         );
       })()}
 
+      <Modal visible={showRunOutDelivery} transparent animationType="slide">
+        <View style={s.mOverlay}><View style={s.modal}>
+          <Text style={s.mTitle}>Run Out — Delivery Type</Text>
+          {RUN_OUT_DELIVERIES.map((o) => (
+            <TouchableOpacity key={o.key} style={[s.endBtn, { borderColor: COLORS.yellow, marginBottom: 10 }]} onPress={() => handleRunOutDeliverySelect(o.key)}>
+              <Text style={s.endBtnTxt}>{o.label}</Text>
+              <Text style={{ color: COLORS.textSecondary, fontSize: 12, textAlign: "center" }}>{o.sub}</Text>
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity style={s.cancelBtn} onPress={resetRunOut}>
+            <Text style={s.cancelTxt}>Cancel</Text>
+          </TouchableOpacity>
+        </View></View>
+      </Modal>
+
       <Modal visible={showRunOutRuns} transparent animationType="slide">
         <View style={s.mOverlay}><View style={s.modal}>
-          <Text style={s.mTitle}>{presetAttr === "LEG_BYE" ? "How many leg byes were completed?" : presetAttr === "BYE" ? "How many byes were completed?" : "How many runs were completed?"}</Text>
-          {!presetAttr && (
-            <View style={{ flexDirection: "row", gap: 8, justifyContent: "center", marginBottom: 12 }}>
-              {([["NORMAL", "Normal"], ["WIDE", "Wide"], ["NO_BALL", "No Ball"]] as const).map(([k, label]) => (
-                <TouchableOpacity key={k}
-                  style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.yellow, backgroundColor: runOutDelivery === k ? COLORS.yellow : COLORS.card2 }}
-                  onPress={() => setRunOutDelivery(k)}>
-                  <Text style={{ color: runOutDelivery === k ? "#000" : COLORS.text, fontWeight: "bold" }}>{label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-          {(presetAttr ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5]).map((n) => (
+          <Text style={s.mTitle}>{runsQuestion(runOutDelivery)}</Text>
+          {runOutRunOptions().map((n) => (
             <TouchableOpacity key={n} style={[s.endBtn, { borderColor: COLORS.yellow, marginBottom: 10 }]} onPress={() => handleRunOutRunsSelect(n)}>
               <Text style={s.endBtnTxt}>{n} run{n === 1 ? '' : 's'}</Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutRuns(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setPresetAttr(null); setRunOutDelivery("NORMAL"); }}>
+          <TouchableOpacity style={s.cancelBtn} onPress={resetRunOut}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1282,18 +1273,18 @@ useEffect(() => {
 
       <Modal visible={showRunOutAttr} transparent animationType="slide">
         <View style={s.mOverlay}><View style={s.modal}>
-          <Text style={s.mTitle}>Who scored the {runOutRuns} run{runOutRuns === 1 ? '' : 's'} scored by?</Text>
+          <Text style={s.mTitle}>The {runOutRuns} run{runOutRuns === 1 ? '' : 's'} off the no ball were:</Text>
           {([
             { key: "BATTER", label: "Off the bat", sub: "Runs go to the batter" },
-            { key: "BYE", label: "Byes + Run Out", sub: "Extras (byes), not against the bowler" },
-            { key: "LEG_BYE", label: "Leg Byes + Run Out", sub: "Extras (leg byes), not against the bowler" },
+            { key: "BYE", label: "Byes", sub: "Extras (byes), not against the bowler" },
+            { key: "LEG_BYE", label: "Leg Byes", sub: "Extras (leg byes), not against the bowler" },
           ] as const).map((o) => (
             <TouchableOpacity key={o.key} style={[s.endBtn, { borderColor: COLORS.yellow, marginBottom: 10 }]} onPress={() => handleRunOutAttrSelect(o.key)}>
               <Text style={s.endBtnTxt}>{o.label}</Text>
               <Text style={{ color: COLORS.textSecondary, fontSize: 12, textAlign: "center" }}>{o.sub}</Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowRunOutAttr(false); setRunOutWhoSelected(null); setRunOutEndSelected(null); setRunOutRuns(0); setRunOutAttr("BATTER"); }}>
+          <TouchableOpacity style={s.cancelBtn} onPress={resetRunOut}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1309,7 +1300,7 @@ useEffect(() => {
           <TouchableOpacity style={[s.endBtn, {borderColor: COLORS.blue}]} onPress={() => handleRunOutWho("nonStriker")}>
             <Text style={{color: COLORS.blue, fontSize: 16, fontWeight: "bold", textAlign: "center"}}>{getName(batP, inn?.nonStrikerId)}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.cancelBtn, {marginTop: 12}]} onPress={() => { setShowRunOutPicker(false); setPresetAttr(null); }}>
+          <TouchableOpacity style={[s.cancelBtn, {marginTop: 12}]} onPress={resetRunOut}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1325,7 +1316,7 @@ useEffect(() => {
           <TouchableOpacity style={[s.endBtn, {borderColor: COLORS.blue}]} onPress={() => handleRunOutEndSelect("nonStriker")}>
             <Text style={{color: COLORS.blue, fontSize: 16, fontWeight: "bold", textAlign: "center"}}>Non-Striker's End</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.cancelBtn, {marginTop: 12}]} onPress={() => { setShowRunOutEnd(false); setRunOutWhoSelected(null); }}>
+          <TouchableOpacity style={[s.cancelBtn, {marginTop: 12}]} onPress={resetRunOut}>
             <Text style={s.cancelTxt}>Cancel</Text>
           </TouchableOpacity>
         </View></View>
@@ -1651,8 +1642,6 @@ const s = StyleSheet.create({
 
   // ── Banners ──
   modeSub: { ...TYPE.caption, color: COLORS.textSecondary },
-  modeRunOut: { backgroundColor: COLORS.red, paddingHorizontal: 12, paddingVertical: 8, borderRadius: RADIUS.sm, marginHorizontal: 8 },
-  modeRunOutTxt: { ...TYPE.bodyStrong, color: "#fff", fontSize: 13 },
   modeBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: COLORS.blue + "22", marginHorizontal: SPACING.md, marginTop: 6, padding: 10, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.blue },
   modeTxt: { ...TYPE.bodyStrong, color: COLORS.blue },
   modeCancel: { ...TYPE.bodyStrong, color: COLORS.error },

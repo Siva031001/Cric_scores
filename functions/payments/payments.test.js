@@ -175,3 +175,20 @@ test('invoice is withheld from other users and never invents seller or GST detai
   assert.strictEqual(inv.sellerVerified, false);
   assert.strictEqual(inv.gstin, null);
 });
+
+test('a retry reuses the open order instead of creating a second one', async () => {
+  const store = makeStore(); const deps = mkDeps(store);
+  const a = await H.createOrder(deps, U, { planId: 'one_day' });
+  const b = await H.createOrder(deps, U, { planId: 'one_day' });
+  assert.strictEqual(b.orderId, a.orderId);
+  assert.strictEqual(b.reused, true);
+  assert.strictEqual(Object.keys(store.data.payments).length, 1);
+});
+
+test('an old unpaid order is not reused', async () => {
+  const store = makeStore(); const deps = mkDeps(store);
+  await H.createOrder(deps, U, { planId: 'one_day' });
+  clock += 21 * 60 * 1000;
+  const b = await H.createOrder(deps, U, { planId: 'one_day' });
+  assert.notStrictEqual(b.reused, true);
+});

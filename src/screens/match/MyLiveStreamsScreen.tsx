@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
-import { getMatchHistory, getOverlayForMatch } from '../../utils/firebase';
+import { getMatchHistory, getBroadcastInfo } from '../../utils/firebase';
 import { Bucket, bucketFor } from '../../utils/liveStreamBuckets';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
@@ -18,10 +18,9 @@ export default function MyLiveStreamsScreen({ navigation }: any) {
       .then(async (d) => {
         const list = d ?? [];
         setMatches(list);
-        // Overlay setup of the newest unfinished matches (decides "Draft").
-        const open = list.filter((m: any) => m.status !== 'completed').slice(0, 25);
+        // Does each of my newest matches have a saved broadcast setup? Only those are listed.
         const found: Record<string, any> = {};
-        await Promise.all(open.map(async (m: any) => { try { const o = await getOverlayForMatch(m.id); if (o) found[m.id] = o; } catch { /* ignore */ } }));
+        await Promise.all(list.slice(0, 40).map(async (m: any) => { try { found[m.id] = await getBroadcastInfo(m.id); } catch { /* not a broadcast */ } }));
         setOverlays(found);
       })
       .catch(() => setMatches([]))
@@ -63,7 +62,7 @@ export default function MyLiveStreamsScreen({ navigation }: any) {
         {list.length === 0 ? (
           <View style={s.empty}>
             <Text style={s.emptyTxt}>No {tab} streams</Text>
-            <Text style={s.emptySub}>Matches you score will appear here.</Text>
+            <Text style={s.emptySub}>A match appears here after you create its broadcast link in Live Score Broadcast.</Text>
           </View>
         ) : (
           list.map((m: any) => (

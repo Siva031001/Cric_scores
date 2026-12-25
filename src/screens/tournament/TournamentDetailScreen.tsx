@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert, Image, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert, Image, KeyboardAvoidingView, Platform, BackHandler } from "react-native";
 import TournamentStatsView from "../../components/TournamentStatsView";
 import { findMyCaptainTeam } from "../../utils/captainSquadApi";
-import { subscribeToTournament, updateTournament, getMyTeams, getMatchById, createPool, deletePool, renamePool, assignTeamToPool, removeTeamFromPool, addPoolMatch, arePoolsComplete, autoGenerateKnockoutBracket, editKnockoutFixtureTeams, startKnockoutMatch, createCaptainInvite, approveCaptainSubmission, deleteTournament, setManualKnockoutFixture, setTeamLockMode, setTeamsLocked, getTeamRegistrationStatus, getTeamProgressLabel, assignScorerToMatch, canScoreThisMatch, isAssignedScorer, getCurrentUser, getPoolQualifiers, validateTournamentDates, getTournamentDisplayStatus } from "../../utils/firebase";
+import { subscribeToTournament, updateTournament, getMyTeams, getMatchById, createPool, deletePool, renamePool, assignTeamToPool, removeTeamFromPool, addPoolMatch, arePoolsComplete, autoGenerateKnockoutBracket, editKnockoutFixtureTeams, startKnockoutMatch, createCaptainInvite, approveCaptainSubmission, deleteTournament, setManualKnockoutFixture, setTeamLockMode, setTeamsLocked, getTeamRegistrationStatus, getTeamProgressLabel, assignScorerToMatch, canScoreThisMatch, isAssignedScorer, getCurrentUser, getPoolQualifiers, validateTournamentDates, getTournamentDisplayStatus, indexTournamentPlayers } from "../../utils/firebase";
 import { Tournament, TournamentTeam, Team } from "../../types/cricket";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Header from "../../components/Header";
+import DateField from "../../components/DateField";
 import AppIcon from "../../components/AppIcon";
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import TournamentBanner from "../../components/TournamentBanner";
@@ -23,6 +24,10 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const { tournamentId, viewOnly } = route.params;
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [tab, setTab] = useState("teams");
+  // Statistics opens as its own page. Back goes to the tab the user came from.
+  const prevTabRef = React.useRef("teams");
+  const openTab = (key: string) => { if (key === "stats" && tab !== "stats") prevTabRef.current = tab; setTab(key); };
+  const closeStats = () => setTab(prevTabRef.current);
   const [myTeams, setMyTeams] = useState<Team[]>([]);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [showNewTeam, setShowNewTeam] = useState(false);
@@ -81,6 +86,22 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     getMyTeams().then(setMyTeams);
     return unsub;
   }, [tournamentId]);
+
+  useEffect(() => {
+    if (tab !== "stats") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { closeStats(); return true; });
+    return () => sub.remove();
+  }, [tab]);
+
+  // Squads saved before the Participating list existed have no index yet. The organiser
+  // opening the tournament adds it once. Repeating it changes nothing.
+  const indexedRef = React.useRef(false);
+  useEffect(() => {
+    if (!tournament || indexedRef.current) return;
+    if (tournament.createdBy !== getCurrentUser()?.uid) return;
+    indexedRef.current = true;
+    indexTournamentPlayers(tournamentId, tournament.teams);
+  }, [tournament, tournamentId]);
 
   // Whenever the tournament's completed matches change, fetch their full
   // match data (innings/batsmanStats/bowlerStats/fieldingStats) for stats aggregation.
@@ -345,12 +366,12 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   return (
     <View style={styles.container}>
       <Header
-  title={tournament.name}
-  onBack={() => { setShowStatsInterstitial(false); navigation.goBack(); }}
-  rightText="Info"
-  onRight={() => setShowInfoModal(true)}
+  title={tab === "stats" ? "Statistics" : tournament.name}
+  onBack={() => { if (tab === "stats") { closeStats(); return; } setShowStatsInterstitial(false); navigation.goBack(); }}
+  rightText={tab === "stats" ? undefined : "Info"}
+  onRight={tab === "stats" ? undefined : () => setShowInfoModal(true)}
 />
-{canManage && (
+{canManage && tab !== "stats" && (
   // A normal flow row below the header instead of buttons absolutely
   // positioned over it — those used to sit in the exact same band as the
   // (centered, full-width) title text and clipped it on longer tournament
@@ -383,10 +404,10 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     </TouchableOpacity>
   </View>
 )}
-      {tournament.bannerUrl ? (
+      {tournament.bannerUrl && tab !== "stats" ? (
         <TournamentBanner uri={tournament.bannerUrl} adjust={tournament.bannerAdjust} style={styles.banner} />
       ) : null}
-      <View style={styles.infoBar}>
+      {tab !== "stats" && <View style={styles.infoBar}>
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
     <AppIcon emoji="🏢" size={12} color={COLORS.textSecondary} />
     <Text style={styles.infoText}>{tournament.organisationName}</Text>
@@ -401,14 +422,14 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     <AppIcon emoji={tournament.ballType === "Leather Ball" ? "🔴" : tournament.ballType === "Turf" ? "🏟️" : "🎾"} size={12} color={COLORS.textSecondary} />
     <Text style={styles.infoText}>{tournament.format}</Text>
   </View>
-</View>
-      <View style={styles.tabs}>
+</View>}
+      {tab !== "stats" && <View style={styles.tabs}>
         {TABS.map((t: any) => (
-          <TouchableOpacity key={t.key} style={[styles.tab, tab === t.key && styles.tabActive]} onPress={() => setTab(t.key)}>
+          <TouchableOpacity key={t.key} style={[styles.tab, tab === t.key && styles.tabActive]} onPress={() => openTab(t.key)}>
             <Text style={[styles.tabText, tab === t.key && styles.tabTextActive]}>{t.label}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </View>}
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
                 {tab === "matches" && (
           <View style={styles.tabContent}>
@@ -928,25 +949,11 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                   ))}
                 </View>
 
-                {(statsTab === "batting" || statsTab === "bowling") && (
-                  <TournamentStatsView matches={completedMatchesData} kind={statsTab} />
-                )}
-
-                {statsTab === "fielding" && (
-                  Object.keys(tournFieldMap).length === 0 ? (
-                    <View style={styles.empty}><Text style={styles.emptyText}>No fielding stats yet</Text></View>
-                  ) : (
-                    Object.entries(tournFieldMap).sort(([, a]: any, [, b]: any) => (b.catches + b.runOuts + b.stumpings) - (a.catches + a.runOuts + a.stumpings)).map(([id, f]: any) => (
-                      <View key={id} style={[styles.statPCard, styles.statPCardFielding]}>
-                        <View pointerEvents="none" style={styles.cardEdge} />
-                        <View style={styles.statPHead}>
-                          <Text style={styles.statPName}>{f.name}{f.teamName ? " (" + f.teamName + ")" : ""}</Text>
-                        </View>
-                        <Text style={styles.statPSub}>Catches {f.catches} • Run Outs {f.runOuts} • Stumpings {f.stumpings}</Text>
-                      </View>
-                    ))
-                  )
-                )}
+                <TournamentStatsView
+                  matches={completedMatchesData}
+                  kind={statsTab}
+                  fielding={Object.entries(tournFieldMap).map(([id, f]: any) => ({ key: id, name: f.name, team: f.teamName ?? '', catches: f.catches, runOuts: f.runOuts, stumpings: f.stumpings }))}
+                />
               </>
             )}
           </View>
@@ -1035,8 +1042,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                   <View style={styles.selectedTeams}>
                     <Text style={styles.selectedTeamsText}>{matchTeam1} vs {matchTeam2}</Text>
                   </View>
-                  <Text style={styles.modalLabel}>Date (DD/MM/YYYY)</Text>
-                  <TextInput style={styles.modalInput} placeholderTextColor={COLORS.textMuted} value={matchDate} onChangeText={setMatchDate} />
+                  <Text style={styles.modalLabel}>Date</Text>
+                  <DateField format="DMY" value={matchDate} onChange={setMatchDate} placeholder="Select date" />
                   <Text style={styles.modalLabel}>Time</Text>
                   <TextInput style={styles.modalInput} placeholder="e.g. 10:00 AM" placeholderTextColor={COLORS.textMuted} value={matchTime} onChangeText={setMatchTime} />
                   <Text style={styles.modalLabel}>Venue (optional)</Text>
@@ -1108,8 +1115,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     </TouchableOpacity>
   ))}
 </View>
-                  <Text style={styles.modalLabel}>Date (DD/MM/YYYY)</Text>
-                  <TextInput style={styles.modalInput} value={poolMatchDate} onChangeText={setPoolMatchDate} />
+                  <Text style={styles.modalLabel}>Date</Text>
+                  <DateField format="DMY" value={poolMatchDate} onChange={setPoolMatchDate} placeholder="Select date" />
                   <View style={styles.modalBtns}>
                     <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setPoolMatchModal(null)}><Text style={styles.modalCancelText}>Cancel</Text></TouchableOpacity>
                     <TouchableOpacity style={styles.modalAddBtn} onPress={async () => {
@@ -1344,8 +1351,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={styles.modalLabel}>Date (DD/MM/YYYY)</Text>
-            <TextInput style={styles.modalInput} placeholderTextColor={COLORS.textMuted} value={manualMatchDate} onChangeText={setManualMatchDate} />
+            <Text style={styles.modalLabel}>Date</Text>
+            <DateField format="DMY" value={manualMatchDate} onChange={setManualMatchDate} placeholder="Select date" />
             <Text style={styles.modalLabel}>Time</Text>
             <TextInput style={styles.modalInput} placeholder="e.g. 10:00 AM" placeholderTextColor={COLORS.textMuted} value={manualMatchTime} onChangeText={setManualMatchTime} />
             <View style={styles.modalBtns}>
@@ -1387,9 +1394,9 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             <Text style={styles.modalLabel}>Venue</Text>
             <TextInput style={styles.modalInput} value={editVenue} onChangeText={setEditVenue} placeholderTextColor={COLORS.textMuted} />
             <Text style={styles.modalLabel}>Start Date *</Text>
-            <TextInput style={styles.modalInput} value={editStartDate} onChangeText={setEditStartDate} placeholderTextColor={COLORS.textMuted} />
+            <DateField format="DMY" value={editStartDate} onChange={setEditStartDate} placeholder="Select date" />
             <Text style={styles.modalLabel}>End Date *</Text>
-            <TextInput style={styles.modalInput} value={editEndDate} onChangeText={setEditEndDate} placeholderTextColor={COLORS.textMuted} />
+            <DateField format="DMY" value={editEndDate} onChange={setEditEndDate} placeholder="Select date" min={editStartDate || undefined} />
             <View style={styles.modalBtns}>
               <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowEditTournament(false)}>
                 <Text style={styles.modalCancelText}>Cancel</Text>

@@ -4,15 +4,47 @@ import { getCurrentUser } from './firebase';
 
 export interface BroadcastPlan { id: string; name: string; amount: number; currency: string; hours: number | null; scope: 'match' | 'time' }
 
-const call = async (name: string, data: any = {}): Promise<any> => {
-  const fn = require('@react-native-firebase/functions').default;
-  try {
-    const res = await fn().httpsCallable(name)(data);
-    return res.data;
-  } catch (e: any) {
-    throw new Error(e?.message && !/^functions\//.test(e.message) ? e.message : 'Something went wrong. Please try again.');
-  }
+const RETRYABLE = ['functions/deadline-exceeded', 'functions/unavailable', 'functions/unauthenticated', 'functions/internal'];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Makes sure a fresh sign-in token is attached before every server call.
+// Without this the server can see "unauthenticated" while the session is still waking up.
+const freshToken = async (force: boolean) => {
+  const user = require('@react-native-firebase/auth').default().currentUser;
+  if (!user) throw new Error('Please sign in again to continue.');
+  await user.getIdToken(force);
 };
+
+const friendly = (e: any): string => {
+  const code = String(e?.code ?? '');
+  if (code === 'functions/deadline-exceeded') return 'The server is taking too long. Please check your internet and try again.';
+  if (code === 'functions/unauthenticated') return 'Please sign in again to continue.';
+  if (code === 'functions/unavailable') return 'Cannot reach the server. Please check your internet and try again.';
+  return e?.message && !/^functions\//.test(e.message) && !/^\[functions\//.test(e.message) ? e.message : 'Something went wrong. Please try again.';
+};
+
+// Retrying is safe: createBroadcastOrder reuses an open order, and verify / reads are idempotent.
+const call = async (name: string, data: any = {}, attempts = 3): Promise<any> => {
+  const fn = require('@react-native-firebase/functions').default;
+  let last: any;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await freshToken(i > 0);
+      const res = await fn().httpsCallable(name, { timeout: 40000 })(data);
+      return res.data;
+    } catch (e: any) {
+      last = e;
+      const code = String(e?.code ?? '');
+      if (!RETRYABLE.includes(code) || i === attempts - 1) break;
+      await wait(800 * (i + 1));
+    }
+  }
+  throw new Error(friendly(last));
+};
+
+/** Plain-words validity for a plan, shown on the plan cards. */
+export const planValidity = (p: BroadcastPlan): string =>
+  p.scope === 'match' ? 'One selected match' : p.hours === 24 ? '24 hours' : p.hours === 168 ? '7 days' : p.hours === 720 ? '30 days' : '365 days';
 
 export const formatMoney = (paise: number, currency = 'INR') =>
   (currency === 'INR' ? '₹' : currency + ' ') + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });

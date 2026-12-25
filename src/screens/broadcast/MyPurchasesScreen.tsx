@@ -78,7 +78,7 @@ export default function MyPurchasesScreen({ navigation }: any) {
             ) : (
               <>
                 <Text style={s.note}>No active plan. Graphics preview is always free.</Text>
-                <TouchableOpacity style={s.btn} onPress={() => navigation.navigate('StreamingPlans')}><Text style={s.btnTxt}>View Plans & Unlock</Text></TouchableOpacity>
+                <TouchableOpacity style={s.btn} onPress={() => navigation.navigate('TickerStudio')}><Text style={s.btnTxt}>View Plans & Unlock</Text></TouchableOpacity>
               </>
             )}
           </View>

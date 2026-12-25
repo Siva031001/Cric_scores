@@ -16,7 +16,9 @@ describe('scorecard PDF helpers', () => {
     expect(pdfDataUrl('QUJD')).toBe('data:application/pdf;base64,QUJD');
   });
   it('makes a safe file name', () => {
-    expect(pdfFileName({ team1: 'A/B', team2: 'C D' }, 'X1')).toBe('Scorecard_A_B-vs-C_D-X1');
+    expect(pdfFileName({ team1: 'A/B', team2: 'C D' }, 'X1')).toBe('cricscores_A_B_vs_C_D_X1');
+    expect(pdfFileName({ team1: 'Chennai Kings', team2: 'Madurai XI' }, 'AB12CD')).toBe('cricscores_Chennai_Kings_vs_Madurai_XI_AB12CD');
+    expect(pdfFileName({}, 'M1')).toBe('cricscores_Team_vs_Team_M1');
   });
   it('builds the scorecard HTML with scores, names and figures, and escapes text', () => {
     const html = buildScorecardHtml('M1', match, helpers);
@@ -28,11 +30,19 @@ describe('scorecard PDF helpers', () => {
     expect(html).toContain('Ground &lt;1&gt;');
     expect(html).not.toContain('Ground <1>');
   });
+  it('centres the teams and venue, keeps the Match ID in the corner, adds the watermark', () => {
+    const html = buildScorecardHtml('M1', match, helpers);
+    expect(html).toContain('h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }');
+    expect(html).toMatch(/\.meta \{[^}]*text-align: center/);
+    expect(html).toContain('<div class="mid">Match ID: M1</div>');
+    expect(html).toContain('<div class="wm">CRICSCORES</div>');
+    expect(html.indexOf('Chennai Kings vs Madurai XI')).toBeLessThan(html.indexOf('Ground &lt;1&gt;'));
+  });
   it('returns the PDF as base64 (no file path), asking the library for base64', async () => {
     const convert = jest.fn().mockResolvedValue({ base64: 'QUJD', filePath: '/some/path.pdf' });
     jest.doMock('react-native-html-to-pdf', () => ({ __esModule: true, default: { convert } }), { virtual: true });
     const out = await createScorecardPdf('M1', match, helpers);
-    expect(out).toEqual({ base64: 'QUJD', fileName: 'Scorecard_Chennai_Kings-vs-Madurai_XI-M1' });
+    expect(out).toEqual({ base64: 'QUJD', fileName: 'cricscores_Chennai_Kings_vs_Madurai_XI_M1' });
     expect(convert.mock.calls[0][0]).toMatchObject({ base64: true });
     expect(convert.mock.calls[0][0].directory).toBeUndefined();
   });
