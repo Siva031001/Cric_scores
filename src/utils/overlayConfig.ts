@@ -17,8 +17,10 @@ export interface OverlayConfig {
   scale: number;
   position: 'bottom' | 'top';
   show: Record<ShowKey, boolean>;
-  brand: { tournamentName: string; tournamentLogo: string };
-  sponsor: { text: string; logo: string };
+  // tournamentLogo / logo are the older single-logo fields. They are still written (they hold the
+  // first logo) so older overlay pages keep working. tournamentLogos / logos hold up to 5 each.
+  brand: { tournamentName: string; tournamentLogo: string; tournamentLogos?: string[] };
+  sponsor: { text: string; logo: string; logos?: string[] };
   lang: LangId;
 }
 
@@ -30,10 +32,34 @@ export const DEFAULT_OVERLAY_CONFIG: OverlayConfig = {
   scale: 1,
   position: 'bottom',
   show: { batsmen: true, bowler: true, partnership: true, fow: true, recent: true, logo: true, sponsor: true, tournament: true },
-  brand: { tournamentName: '', tournamentLogo: '' },
-  sponsor: { text: '', logo: '' },
+  brand: { tournamentName: '', tournamentLogo: '', tournamentLogos: [] },
+  sponsor: { text: '', logo: '', logos: [] },
   lang: 'en',
 };
+
+export const MAX_LOGOS = 5;
+
+/** The logos to draw: the new list if there is one, otherwise the single older logo. At most 5, no blanks, no repeats. */
+export const logoList = (list: string[] | undefined, single?: string): string[] => {
+  const src = Array.isArray(list) && list.length > 0 ? list : single ? [single] : [];
+  return Array.from(new Set(src.filter((u) => typeof u === 'string' && u.trim() !== ''))).slice(0, MAX_LOGOS);
+};
+
+/** Adds a logo, or replaces the one at `index`. Returns the same list when it is already full. */
+export const putLogo = (current: string[], url: string, index?: number): string[] => {
+  if (typeof index === 'number' && index >= 0 && index < current.length) return current.map((u, i) => (i === index ? url : u));
+  return current.length >= MAX_LOGOS ? current : [...current, url];
+};
+
+export const removeLogoAt = (current: string[], index: number): string[] => current.filter((_, i) => i !== index);
+
+type LogoKind = 'tournament' | 'sponsor';
+
+/** Saves a new list and keeps the older single field equal to the first logo. */
+export const withLogos = (cfg: OverlayConfig, kind: LogoKind, list: string[]): OverlayConfig =>
+  kind === 'tournament'
+    ? { ...cfg, brand: { ...cfg.brand, tournamentLogos: list, tournamentLogo: list[0] ?? '' } }
+    : { ...cfg, sponsor: { ...cfg.sponsor, logos: list, logo: list[0] ?? '' } };
 
 export const TEMPLATE_OPTIONS: Array<{ id: TemplateId; name: string; kind: 'compact' | 'detailed'; desc: string }> = [
   { id: 'classic', name: 'Classic', kind: 'detailed', desc: 'Score box with batters, bowler, partnership and wickets' },

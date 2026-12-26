@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Modal } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE } from '../constants/theme';
+import StatsTable, { StatsCol } from './StatsTable';
 import {
   buildTournamentStats, sortBatting, sortBowling, filterRows, fmt, oversText,
   BatRow, BowlRow, BatSort, BowlSort,
 } from '../utils/tournamentStats';
 
 export interface FieldRow { key: string; name: string; team: string; catches: number; runOuts: number; stumpings: number }
-type Col = { label: string; w: number; sort?: string; get: (r: any) => string };
+type Col = StatsCol;
 
 // Column headers double as sort buttons (tap to sort). The first column is the key stat.
 const BAT_COLS: Col[] = [
@@ -32,7 +33,6 @@ const FIELD_COLS: Col[] = [
   { label: 'St', w: 44, get: (r: FieldRow) => String(r.stumpings) },
   { label: 'Total', w: 54, get: (r: FieldRow) => String(r.catches + r.runOuts + r.stumpings) },
 ];
-const MEDAL = ['#F5B301', '#B8C0CC', '#CD7F32'];
 
 // Batting / Bowling / Fielding tables for one tournament: leader card, team filter,
 // player search, tap a column header to sort, tap a row for every number for that player.
@@ -79,27 +79,7 @@ export default function TournamentStatsView({ matches, kind, fielding = [] }: { 
         </ScrollView>
       )}
 
-      <View style={s.table}>
-        <View style={[s.row, s.headRow]}>
-          <Text style={[s.hCell, { width: 26 }]}>#</Text>
-          <Text style={[s.hCell, { flex: 1, textAlign: 'left' }]}>Player</Text>
-          {cols.map(c => c.sort ? (
-            <TouchableOpacity key={c.label} style={{ width: c.w }} onPress={() => setSort(c.sort!)}>
-              <Text style={[s.hCell, cur === c.sort && s.hCellOn]}>{c.label}{cur === c.sort ? ' ▼' : ''}</Text>
-            </TouchableOpacity>
-          ) : <Text key={c.label} style={[s.hCell, { width: c.w }]}>{c.label}</Text>)}
-        </View>
-        {list.length === 0 ? <Text style={s.empty}>No players found</Text> : list.map((r, i) => (
-          <TouchableOpacity key={r.key} disabled={kind === 'fielding'} style={[s.row, i % 2 === 1 && s.rowAlt, i === 0 && s.rowTop]} onPress={() => setOpen(r)} activeOpacity={0.7}>
-            <View style={[s.rankDot, i < 3 && { backgroundColor: MEDAL[i] }]}><Text style={[s.rankTxt, i < 3 && { color: '#000' }]}>{i + 1}</Text></View>
-            <View style={{ flex: 1, paddingRight: 4 }}>
-              <Text style={s.name} numberOfLines={1}>{r.name}</Text>
-              {!!r.team && <Text style={s.team} numberOfLines={1}>{r.team}</Text>}
-            </View>
-            {cols.map(c => <Text key={c.label} style={[s.cell, { width: c.w }, (!!c.sort && c.sort === cur) && s.cellOn]}>{c.get(r)}</Text>)}
-          </TouchableOpacity>
-        ))}
-      </View>
+      <StatsTable cols={cols} rows={list} sortKey={cur} onSort={setSort} onRowPress={kind === 'fielding' ? undefined : setOpen} />
 
       <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
         <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={() => setOpen(null)}>
@@ -141,19 +121,6 @@ const s = StyleSheet.create({
   chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   chipTxt: { ...TYPE.caption, color: COLORS.textSecondary },
   chipTxtOn: { color: COLORS.onPrimary, fontWeight: 'bold' },
-  empty: { ...TYPE.body, color: COLORS.textMuted, textAlign: 'center', marginVertical: 20 },
-  table: { backgroundColor: COLORS.card, borderRadius: RADIUS.md, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.borderSoft },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 8 },
-  rowAlt: { backgroundColor: COLORS.card2 },
-  rowTop: { backgroundColor: COLORS.primarySoft },
-  headRow: { backgroundColor: COLORS.card2, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  hCell: { ...TYPE.label, fontSize: 10, color: COLORS.textSecondary, textAlign: 'center' },
-  hCellOn: { color: COLORS.primary },
-  cell: { ...TYPE.body, fontSize: 13, color: COLORS.text, textAlign: 'center' },
-  cellOn: { color: COLORS.primary, fontWeight: 'bold' },
-  rankDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginRight: 4, backgroundColor: COLORS.card2 },
-  rankTxt: { ...TYPE.label, fontSize: 10, color: COLORS.textSecondary },
-  name: { ...TYPE.bodyStrong, fontSize: 13, color: COLORS.text },
   team: { ...TYPE.caption, fontSize: 10, color: COLORS.textSecondary },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: SPACING.lg },
   sheet: { backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.lg },

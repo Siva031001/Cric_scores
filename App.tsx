@@ -30,6 +30,7 @@ import PublicMatchScreen from "./src/screens/match/PublicMatchScreen";
 import ProfileScreen from "./src/screens/settings/ProfileScreen";
 import ProfileEditScreen from "./src/screens/settings/ProfileEditScreen";
 import SettingsScreen from "./src/screens/settings/SettingsScreen";
+import DeleteAccountScreen from "./src/screens/settings/DeleteAccountScreen";
 import NewsFeedManageScreen from "./src/screens/newsfeed/NewsFeedManageScreen";
 import TickerStudioScreen from "./src/screens/ticker/TickerStudioScreen";
 import MatchHighlightsScreen from "./src/screens/ticker/MatchHighlightsScreen";
@@ -233,6 +234,7 @@ export default function App() {
         <Stack.Screen name="Profile"          component={ProfileScreen} />
         <Stack.Screen name="ProfileEdit"      component={ProfileEditScreen} />
         <Stack.Screen name="Settings"         component={SettingsScreen} />
+        <Stack.Screen name="DeleteAccount"    component={DeleteAccountScreen} />
         <Stack.Screen name="NewsFeedManage"   component={NewsFeedManageScreen} />
         <Stack.Screen name="TickerStudio"     component={TickerStudioScreen} />
         <Stack.Screen name="MatchHighlights"  component={MatchHighlightsScreen} />

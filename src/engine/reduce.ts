@@ -260,9 +260,16 @@ export const reduceInningsVerbose = (
           });
           break;
         }
+        if (!state.awaitingBatsmanSlot) {
+          // Can happen after an edit removed the wicket this return followed.
+          warnings.push({
+            seq: ev.seq,
+            message: `Player ${ev.playerId} returned to bat but no crease was empty. An earlier edit may have removed the wicket or retirement before it`,
+          });
+        }
         bs.retired = null;
         bs.canReturn = false;
-        const rec = state.retired.find(r => r.playerId === ev.playerId);
+        const rec = state.retired.find(r => r.playerId === ev.playerId && !r.returned);
         if (rec) rec.returned = true;
         if (ev.slot === 'nonStriker') state.nonStrikerId = ev.playerId;
         else state.strikerId = ev.playerId;

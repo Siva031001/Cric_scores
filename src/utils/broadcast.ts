@@ -4,7 +4,9 @@ import { getCurrentUser } from './firebase';
 
 export interface BroadcastPlan { id: string; name: string; amount: number; currency: string; hours: number | null; scope: 'match' | 'time' }
 
-const RETRYABLE = ['functions/deadline-exceeded', 'functions/unavailable', 'functions/unauthenticated', 'functions/internal'];
+// The library reports codes like 'unauthenticated' (older versions: 'functions/unauthenticated').
+const codeOf = (e: any): string => String(e?.code ?? '').replace(/^functions\//, '');
+const RETRYABLE = ['deadline-exceeded', 'unavailable', 'unauthenticated', 'internal'];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Makes sure a fresh sign-in token is attached before every server call.
@@ -16,11 +18,12 @@ const freshToken = async (force: boolean) => {
 };
 
 const friendly = (e: any): string => {
-  const code = String(e?.code ?? '');
-  if (code === 'functions/deadline-exceeded') return 'The server is taking too long. Please check your internet and try again.';
-  if (code === 'functions/unauthenticated') return 'Please sign in again to continue.';
-  if (code === 'functions/unavailable') return 'Cannot reach the server. Please check your internet and try again.';
-  return e?.message && !/^functions\//.test(e.message) && !/^\[functions\//.test(e.message) ? e.message : 'Something went wrong. Please try again.';
+  const code = codeOf(e);
+  if (code === 'deadline-exceeded') return 'The server is taking too long. Please check your internet and try again.';
+  if (code === 'unauthenticated') return 'Please sign in again to continue.';
+  if (code === 'unavailable') return 'Cannot reach the server. Please check your internet and try again.';
+  // Server messages we wrote ("Select the match...", "Unknown plan.") are safe to show. Library text is not.
+  return e?.message && !/^\[?functions\//.test(e.message) && !/^unauthenticated$/i.test(e.message) ? e.message : 'Something went wrong. Please try again.';
 };
 
 // Retrying is safe: createBroadcastOrder reuses an open order, and verify / reads are idempotent.
@@ -34,12 +37,11 @@ const call = async (name: string, data: any = {}, attempts = 3): Promise<any> =>
       return res.data;
     } catch (e: any) {
       last = e;
-      const code = String(e?.code ?? '');
-      if (!RETRYABLE.includes(code) || i === attempts - 1) break;
+      if (!RETRYABLE.includes(codeOf(e)) || i === attempts - 1) break;
       await wait(800 * (i + 1));
     }
   }
-  throw new Error(friendly(last));
+  throw Object.assign(new Error(friendly(last)), { code: codeOf(last) });
 };
 
 /** Plain-words validity for a plan, shown on the plan cards. */

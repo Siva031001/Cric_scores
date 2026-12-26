@@ -67,6 +67,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteTeamName, setInviteTeamName] = useState("");
   const [generatedInviteCode, setGeneratedInviteCode] = useState<string|null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const inviteBusyRef = React.useRef(false); // blocks a second tap before the first one finishes
   const [renamingPool, setRenamingPool] = useState<{poolId: string, currentName: string} | null>(null);
   const [renamePoolValue, setRenamePoolValue] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -1141,17 +1143,20 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             {!generatedInviteCode ? (
               <>
                 <Text style={styles.modalLabel}>Team Name *</Text>
-                <TextInput style={styles.modalInput} placeholder="Enter team name" placeholderTextColor={COLORS.textMuted} value={inviteTeamName} onChangeText={setInviteTeamName} autoFocus />
+                <TextInput style={styles.modalInput} placeholder="Enter team name" placeholderTextColor={COLORS.textMuted} value={inviteTeamName} onChangeText={setInviteTeamName} autoFocus editable={!inviteBusy} />
                 <View style={styles.modalBtns}>
                   <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowInviteModal(false)}><Text style={styles.modalCancelText}>Cancel</Text></TouchableOpacity>
-                  <TouchableOpacity style={styles.modalAddBtn} onPress={async () => {
+                  <TouchableOpacity style={[styles.modalAddBtn, inviteBusy && { opacity: 0.7 }]} disabled={inviteBusy} onPress={async () => {
+                    if (inviteBusyRef.current) return;
                     if (!inviteTeamName.trim()) { Alert.alert("Error", "Enter a team name"); return; }
+                    inviteBusyRef.current = true; setInviteBusy(true);
                     try {
                       const code = await createCaptainInvite(tournamentId, inviteTeamName);
                       setGeneratedInviteCode(code);
                     } catch (e: any) { Alert.alert("Error", e?.message); }
+                    finally { inviteBusyRef.current = false; setInviteBusy(false); }
                   }}>
-                    <Text style={styles.modalAddText}>Generate Invite</Text>
+                    {inviteBusy ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={styles.modalAddText}>Generate Invite</Text>}
                   </TouchableOpacity>
                 </View>
               </>

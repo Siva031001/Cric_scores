@@ -2,7 +2,6 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
-import { deleteAccount } from '../../utils/firebase';
 import auth from '@react-native-firebase/auth';
 import AppIcon from '../../components/AppIcon';
 
@@ -29,20 +28,8 @@ export default function SettingsScreen({ navigation }: any) {
     ]);
   };
 
-  const handleDeleteAccount = () => {
-    Alert.alert('Delete Account', 'This will permanently delete your account and all data. Are you sure?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteAccount();
-            navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-          } catch (e: any) { Alert.alert('Error', e?.message); }
-        },
-      },
-    ]);
-  };
+  // Opens the confirmation screen (PIN + typing DELETE). Nothing is deleted from here.
+  const handleDeleteAccount = () => navigation.navigate('DeleteAccount');
 
   const SUPPORT_WHATSAPP = '9087600372';
   const SUPPORT_EMAIL = 'Cric_score@gmail.com';

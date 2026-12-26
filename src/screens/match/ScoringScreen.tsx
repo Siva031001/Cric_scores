@@ -155,7 +155,6 @@ export default function ScoringScreen({ route, navigation }: any) {
   const [nbPendingTotal, setNbPendingTotal] = useState(1);
   // Retirement is two genuinely different outcomes, no longer one "Retired".
   const [showRetirement, setShowRetirement] = useState(false);
-  const [showReturnToBat, setShowReturnToBat] = useState(false);
   // Penalty runs now carry a recipient and a reason.
   const [ptyAwardedTo, setPtyAwardedTo] = useState<'BATTING' | 'FIELDING'>('BATTING');
   const [ptyReason, setPtyReason] = useState<string>('Unfair Play');
@@ -597,12 +596,10 @@ useEffect(() => {
   };
 
   const handleReturnToBat = (playerId: number) => {
-    setShowReturnToBat(false);
-    dispatchAction({
-      type: "RETURN_TO_BAT",
-      playerId,
-      slot: inn?.awaitingBatsmanSlot ?? "striker",
-    });
+    // Only offered while a crease is empty; the engine refuses it otherwise.
+    const slot = inn?.awaitingBatsmanSlot;
+    if (!slot) return;
+    dispatchAction({ type: "RETURN_TO_BAT", playerId, slot });
   };
 
   const handlePTY = () => {
@@ -812,6 +809,7 @@ useEffect(() => {
     </View>
   ) : null;
 
+  const waitingRetiredHurt = (inn?.retired ?? []).filter((r: any) => r.type === "RETIRED_HURT" && !r.returned);
   const ext = inn?.extras ?? { wides: 0, noBalls: 0, byes: 0, legByes: 0, penalty: 0 };
 
   return (
@@ -918,13 +916,13 @@ useEffect(() => {
         </View>
       )}
 
-      {/* Retired hurt batters can be brought back in. */}
-      {(inn?.retired ?? []).some((r: any) => r.type === "RETIRED_HURT" && !r.returned) && (
+      {/* Retired hurt batters can resume only when a crease is empty. The choice is
+          offered in the next-batter prompt, so an active batter is never replaced. */}
+      {waitingRetiredHurt.length > 0 && !inn?.awaitingBatsmanSlot && (
         <View style={s.modeBanner}>
-          <Text style={s.modeTxt}>A retired hurt batter can return</Text>
-          <TouchableOpacity onPress={() => setShowReturnToBat(true)}>
-            <Text style={s.modeCancel}>Bring back</Text>
-          </TouchableOpacity>
+          <Text style={s.modeTxt}>
+            Can resume after the next wicket or retirement: {waitingRetiredHurt.map((r: any) => getName(batP, r.playerId)).join(", ")}
+          </Text>
         </View>
       )}
 
@@ -997,6 +995,19 @@ useEffect(() => {
         <View style={s.overlay}>
           <View style={s.picker}>
             <Text style={s.pickerTtl}>Wicket — Next Batsman</Text>
+            <Text style={s.pickerSub}>
+              Opens the {(postWicketInnRef.current ?? inn)?.awaitingBatsmanSlot === "nonStriker" ? "non-striker" : "striker"} end
+            </Text>
+            {((postWicketInnRef.current ?? inn)?.retired ?? [])
+              .filter((r: any) => r.type === "RETIRED_HURT" && !r.returned)
+              .map((r: any) => {
+                const rb = (postWicketInnRef.current ?? inn)?.batsmanStats?.[statKey(r.playerId)];
+                return (
+                  <TouchableOpacity key={"rh" + r.playerId} style={[s.pickerRow, { borderColor: COLORS.primary }]} disabled={saving} onPress={() => handleReturnToBat(r.playerId)}>
+                    <Text style={s.pickerName}>↩ {getName(batP, r.playerId)} resumes (retired hurt{rb ? `, ${rb.runs} off ${rb.balls}` : ""})</Text>
+                  </TouchableOpacity>
+                );
+              })}
             {batP.filter((p: any) => {
               const pwInn = postWicketInnRef.current ?? inn;
               const bs = pwInn?.batsmanStats?.[statKey(p.id)];
@@ -1527,26 +1538,6 @@ useEffect(() => {
         </View></View>
       </Modal>
 
-      {/* ── Return to bat (retired hurt) ──────────────────────── */}
-      <Modal visible={showReturnToBat} transparent animationType="slide">
-        <View style={s.mOverlay}><View style={s.modal}>
-          <Text style={s.mTitle}>Return to Bat</Text>
-          <ScrollView style={{ maxHeight: 300 }}>
-            {(inn?.retired ?? [])
-              .filter((r: any) => r.type === "RETIRED_HURT" && !r.returned)
-              .map((r: any) => (
-                <TouchableOpacity key={r.playerId} style={s.pickerRow} onPress={() => handleReturnToBat(r.playerId)}>
-                  <Text style={s.pickerName}>{getName(batP, r.playerId)}</Text>
-                </TouchableOpacity>
-              ))}
-            {(inn?.retired ?? []).filter((r: any) => r.type === "RETIRED_HURT" && !r.returned).length === 0 && (
-              <Text style={{ color: COLORS.textMuted, textAlign: "center", padding: 16 }}>No retired hurt batters to bring back.</Text>
-            )}
-          </ScrollView>
-          <TouchableOpacity style={s.cancelBtn} onPress={() => setShowReturnToBat(false)}><Text style={s.cancelTxt}>Cancel</Text></TouchableOpacity>
-        </View></View>
-      </Modal>
-
       {/* ── Super Over prompt ──────────────────────────────────── */}
       <Modal visible={showSuperOverPrompt} transparent animationType="fade">
         <View style={s.mOverlay}><View style={s.modal}>
@@ -1680,6 +1671,7 @@ const s = StyleSheet.create({
   // ── Pickers / modals ──
   overlay: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: COLORS.scrim, padding: SPACING.md },
   picker: { backgroundColor: COLORS.surface3, borderRadius: RADIUS.lg, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.primary + "66", ...SHADOW.glow(COLORS.primary) },
+  pickerSub: { ...TYPE.caption, color: COLORS.textSecondary, marginBottom: SPACING.sm },
   pickerTtl: { ...TYPE.label, color: COLORS.primaryLight, marginBottom: SPACING.sm },
   pickerRow: { padding: 14, borderRadius: RADIUS.md, backgroundColor: COLORS.card2, marginBottom: 6, borderWidth: 1, borderColor: COLORS.border },
   pickerName: { ...TYPE.title, color: COLORS.text },

@@ -26,7 +26,7 @@ export default function MyPurchasesScreen({ navigation }: any) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    getMyPurchases().then((d) => { setData(d); setError(''); }).catch((e) => setError(e?.message ?? 'Could not load purchases.'));
+    getMyPurchases().then((d) => { setData(d); setError(''); }).catch((e) => setError((e?.message ?? 'Could not load purchases.') + (e?.code ? `  (${e.code})` : '')));
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 

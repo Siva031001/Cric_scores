@@ -310,6 +310,18 @@ export const deriveEvent = (
   }
 
   if (action.type === 'RETURN_TO_BAT') {
+    // A batter can only resume into a crease that is genuinely empty (after a
+    // wicket or another retirement). It must never push out a batter who is
+    // still batting, because that would remove them without a scoring event.
+    if (!state.awaitingBatsmanSlot) {
+      throw new EngineError('NO_VACANT_CREASE', 'A batter can only return when a crease is empty (after a wicket or retirement)');
+    }
+    if (action.slot !== state.awaitingBatsmanSlot) {
+      throw new EngineError('WRONG_CREASE', `The empty crease is the ${state.awaitingBatsmanSlot} end`);
+    }
+    if (!state.retired.some(r => r.playerId === action.playerId && r.type === 'RETIRED_HURT' && !r.returned)) {
+      throw new EngineError('NOT_RETIRED_HURT', 'Only a batter who retired hurt can return (a dismissed or retired-out batter cannot)');
+    }
     return { ...base, kind: 'RETURN_TO_BAT', playerId: action.playerId, slot: action.slot };
   }
 
@@ -343,6 +355,9 @@ export const deriveEvent = (
   }
 
   if (action.type === 'NEW_BATSMAN') {
+    if (state.retired.some(r => r.playerId === action.playerId && r.type === 'RETIRED_HURT' && !r.returned)) {
+      throw new EngineError('USE_RETURN_TO_BAT', 'This batter retired hurt. Bring them back with Return to Bat so their innings continues');
+    }
     return {
       ...base,
       kind: 'NEW_BATSMAN',

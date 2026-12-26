@@ -1,5 +1,5 @@
-import { friendlyOtpError } from "../../utils/otpErrors";
-import React, { useEffect, useState } from "react";
+import { friendlyOtpError, withTimeout, OTP_REQUEST_TIMEOUT_MS } from "../../utils/otpErrors";
+import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar } from "react-native";
 import { checkPhoneExists, createPinAccount, loginWithPin } from "../../utils/pinAuthService";
 import { startForgotPasswordOtp, verifyForgotPasswordOtp, checkOtpRateLimit, recordOtpSent } from "../../utils/pinAuthService";
@@ -20,6 +20,9 @@ export default function LoginScreen({ navigation }: any) {
   const [otp, setOtp] = useState("");
   const [confirmation, setConfirmation] = useState<any>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  // Each OTP request gets a number. If the user changes the mobile number meanwhile, the number
+  // moves on and the old request can no longer change the screen (spinner, step or cooldown).
+  const otpRequest = useRef(0);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -33,9 +36,12 @@ export default function LoginScreen({ navigation }: any) {
       Alert.alert("Invalid Number", "Please enter a valid 10-digit mobile number.");
       return;
     }
+    const mine = ++otpRequest.current;
+    const current = () => mine === otpRequest.current;
     try {
       setLoading(true);
       const exists = await checkPhoneExists(digits);
+      if (!current()) return;
       if (exists) {
         setMode("login-pin");
         setPin("");
@@ -55,16 +61,17 @@ export default function LoginScreen({ navigation }: any) {
         // for registration by calling signInWithPhoneNumber directly instead,
         // but still go through the same OTP rate limit gate above/below.
         const authMod = require('@react-native-firebase/auth').default;
-        const conf = await authMod().signInWithPhoneNumber('+91' + digits);
-        await recordOtpSent(digits);
+        const conf = await withTimeout(authMod().signInWithPhoneNumber('+91' + digits), OTP_REQUEST_TIMEOUT_MS);
+        if (!current()) return; // the number was changed while waiting
+        recordOtpSent(digits).catch(() => {}); // the SMS is on its way; do not make the user wait
         setConfirmation(conf);
         setMode("verify-otp");
         setResendCooldown(30);
       }
     } catch (error: any) {
-      Alert.alert("Error", friendlyOtpError(error));
+      if (current()) Alert.alert("Error", friendlyOtpError(error));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -87,10 +94,13 @@ export default function LoginScreen({ navigation }: any) {
 
   const handleResendRegistrationOtp = async () => {
     if (resendCooldown > 0) return;
+    const mine = ++otpRequest.current;
+    const current = () => mine === otpRequest.current;
     try {
       setLoading(true);
       const digits = phone.replace(/\D/g, "");
       const rateCheck = await checkOtpRateLimit(digits);
+      if (!current()) return;
       if (!rateCheck.allowed) {
         if (rateCheck.secondsUntilResend) {
           Alert.alert("Please Wait", `You can request another OTP in ${rateCheck.secondsUntilResend}s.`);
@@ -101,14 +111,15 @@ export default function LoginScreen({ navigation }: any) {
         return;
       }
       const authMod = require('@react-native-firebase/auth').default;
-      const conf = await authMod().signInWithPhoneNumber('+91' + digits);
-      await recordOtpSent(digits);
+      const conf = await withTimeout(authMod().signInWithPhoneNumber('+91' + digits), OTP_REQUEST_TIMEOUT_MS);
+      if (!current()) return;
+      recordOtpSent(digits).catch(() => {});
       setConfirmation(conf);
       setResendCooldown(30);
     } catch (error: any) {
-      Alert.alert("Error", friendlyOtpError(error));
+      if (current()) Alert.alert("Error", friendlyOtpError(error));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -163,6 +174,13 @@ export default function LoginScreen({ navigation }: any) {
   };
 
   const goBackToPhone = () => {
+    // Forget everything about the previous number: any request still running is ignored,
+    // the spinner stops, and the old verification session and code are cleared.
+    otpRequest.current += 1;
+    setLoading(false);
+    setConfirmation(null);
+    setOtp("");
+    setResendCooldown(0);
     setMode("phone");
     setPin("");
     setFirstPin("");

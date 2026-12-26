@@ -19,13 +19,15 @@ export default function CaptainSquadScreen({ route, navigation }: any) {
   const [found, setFound] = useState<FoundPlayer | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState<string | undefined>();
+  const [activeTeamId, setActiveTeamId] = useState<string>(teamId);
 
   const reload = useCallback(async () => {
-    try {
-      const r = await loadMySquad(tournamentId, teamId);
-      setSquad(r.squad); setIsCaptain(r.isCaptain);
-    } finally { setLoading(false); }
-  }, [tournamentId, teamId]);
+    const r = await loadMySquad(tournamentId, activeTeamId);
+    setSquad(r.squad); setIsCaptain(r.isCaptain); setReason(r.reason);
+    if (r.squad) setActiveTeamId(r.squad.teamId); // the team found through my invite, if the id passed in was stale
+    setLoading(false);
+  }, [tournamentId, activeTeamId]);
   useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   const editable = isCaptain && !!squad && !squad.locked && !squad.finalized;
@@ -43,7 +45,7 @@ export default function CaptainSquadScreen({ route, navigation }: any) {
     if (!found) return;
     setBusy(true);
     try {
-      await addPlayerToSquad(tournamentId, teamId, found);
+      await addPlayerToSquad(tournamentId, activeTeamId, found);
       setFound(null); setMobile('');
       await reload();
     } catch (e: any) { Alert.alert('Could not add player', e?.message ?? 'Please try again.'); }
@@ -54,7 +56,7 @@ export default function CaptainSquadScreen({ route, navigation }: any) {
     Alert.alert('Remove player', `Remove ${name} from the squad?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: async () => {
-        try { await removePlayerFromSquad(tournamentId, teamId, id); await reload(); }
+        try { await removePlayerFromSquad(tournamentId, activeTeamId, id); await reload(); }
         catch (e: any) { Alert.alert('Could not remove', e?.message ?? 'Please try again.'); }
       } },
     ]);
@@ -63,13 +65,23 @@ export default function CaptainSquadScreen({ route, navigation }: any) {
     Alert.alert('Finalize squad', 'After this you cannot add or remove players. Continue?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Finalize', onPress: async () => {
-        try { await finalizeSquad(tournamentId, teamId); await reload(); }
+        try { await finalizeSquad(tournamentId, activeTeamId); await reload(); }
         catch (e: any) { Alert.alert('Could not finalize', e?.message ?? 'Please try again.'); }
       } },
     ]);
 
   if (loading) return <View style={s.center}><ActivityIndicator color={COLORS.primary} /></View>;
-  if (!squad) return <View style={s.center}><Text style={s.note}>Team not found.</Text></View>;
+  if (!squad) {
+    const msg = reason === 'no-tournament' ? 'This tournament no longer exists. The organiser may have deleted it.'
+      : reason === 'error' ? 'Could not load your team. Check your internet and try again.'
+      : 'We could not find your team in this tournament. If the organiser removed it, ask for a new invite.';
+    return (
+      <View style={s.center}>
+        <Text style={[s.note, { textAlign: 'center', paddingHorizontal: 24 }]}>{msg}</Text>
+        {reason === 'error' && <TouchableOpacity style={{ marginTop: 16 }} onPress={() => { setLoading(true); reload(); }}><Text style={{ ...TYPE.bodyStrong, color: COLORS.primary }}>Try again</Text></TouchableOpacity>}
+      </View>
+    );
+  }
 
   return (
     <View style={s.container}>

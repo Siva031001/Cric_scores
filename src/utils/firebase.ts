@@ -1,4 +1,5 @@
-﻿import { playerIndexEntries, findPlayerTeam, captainName } from './participation';
+﻿import { playerIndexEntries, findPlayerTeam, captainName, hasPlayedMatches } from './participation';
+import { planCaptainInvite } from './captainInvite';
 import database from '@react-native-firebase/database';
 import auth from '@react-native-firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -1366,24 +1367,21 @@ const generateInviteCode = () => Math.random().toString(36).substring(2, 8).toUp
 // Matches tabs right away; the captain's later submission just fills in
 // the players via approveOrUseSubmittedTeam / auto-approve below.
 export const createCaptainInvite = async (tournamentId, teamName) => {
-  const snap = await database().ref(`tournaments/${tournamentId}`).once('value');
-  const tournament = snap.val();
-  if (!tournament) throw new Error('Tournament not found');
-
-  const teamId = 'invited_' + Date.now().toString(36);
-  const inviteCode = generateInviteCode();
-
-  const newTeam = {
-    teamId, teamName: teamName.trim(), players: [],
-    played: 0, won: 0, lost: 0, tied: 0, nrr: 0, points: 0,
-  };
-  const newInvite = { teamId, teamName: teamName.trim(), inviteCode, status: 'pending' };
-
-  await database().ref(`tournaments/${tournamentId}`).update({
-    teams: [...(tournament.teams ?? []), newTeam],
-    captainInvites: [...(tournament.captainInvites ?? []), newInvite],
+  const name = String(teamName ?? '').trim();
+  if (!name) throw new Error('Enter a team name');
+  let inviteCode = '';
+  // One atomic step, so two taps (or two phones) cannot add the same team twice. If an unused
+  // invite for this team name already exists, its code is handed back instead of making a new one.
+  const res = await database().ref(`tournaments/${tournamentId}`).transaction((t: any) => {
+    inviteCode = '';
+    if (!t) return t;
+    const plan = planCaptainInvite(t, name, generateInviteCode, Date.now());
+    inviteCode = plan.inviteCode;
+    return plan.tournament;
   });
-
+  if (!res.snapshot.exists()) throw new Error('Tournament not found');
+  if (!inviteCode) throw new Error('Could not create the invite. Please try again.');
+  invalidateTournamentsCache();
   return inviteCode;
 };
 
@@ -1453,8 +1451,22 @@ export const approveCaptainSubmission = async (tournamentId, teamId) => {
 export const deleteTournament = async (tournamentId) => {
   const user = getCurrentUser();
   if (!user) throw new Error('Not authenticated');
-  await database().ref(`tournaments/${tournamentId}`).remove();
-  await database().ref(`users/${user.uid}/tournaments/${tournamentId}`).remove();
+  const ref = database().ref(`tournaments/${tournamentId}`);
+  const t = (await ref.once('value')).val();
+  if (!t) { invalidateTournamentsCache(); return; }
+  if (hasPlayedMatches(t)) {
+    // Matches were played: keep the record so players and captains still see their history.
+    // It is marked cancelled and leaves the organiser's own list.
+    await ref.update({ status: 'cancelled', cancelledAt: Date.now() });
+    await database().ref(`users/${user.uid}/tournaments/${tournamentId}`).remove();
+  } else {
+    // Nothing was played: remove it, and every player's "Participating" entry for it.
+    const cleanup: Record<string, null> = {};
+    Object.keys(playerIndexEntries(tournamentId, t.teams)).forEach((path) => { cleanup[path] = null; });
+    await ref.remove();
+    await database().ref(`users/${user.uid}/tournaments/${tournamentId}`).remove();
+    if (Object.keys(cleanup).length) await database().ref().update(cleanup).catch(() => {});
+  }
   invalidateTournamentsCache();
 };
 
@@ -1776,6 +1788,7 @@ export const validateTournamentDates = (startDate?: string, endDate?: string): s
 };
 
 export const getTournamentDisplayStatus = (tournament) => {
+  if (tournament?.status === 'cancelled') return 'cancelled';
   const start = parseTournamentDate(tournament.startDate);
   const end = parseTournamentDate(tournament.endDate);
   if (!start || !end) return tournament.status ?? 'upcoming'; // fallback if dates are malformed/missing
@@ -1795,7 +1808,7 @@ export const getTournamentDisplayStatus = (tournament) => {
 // getPublicTournaments() directly, unfiltered.
 export const getHomePageTournaments = (tournaments) => {
   return tournaments
-    .filter((t) => getTournamentDisplayStatus(t) !== 'completed')
+    .filter((t) => getTournamentDisplayStatus(t) !== 'completed' && getTournamentDisplayStatus(t) !== 'cancelled')
     .sort((a, b) => {
       const pa = getTournamentDisplayStatus(a) === 'live' ? 0 : 1;
       const pb = getTournamentDisplayStatus(b) === 'live' ? 0 : 1;

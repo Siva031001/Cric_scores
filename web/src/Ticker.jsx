@@ -7,7 +7,7 @@ import { barStyleById } from './variants';
 import { buildView, buildBattingCard, buildBowlingCard, buildSummary, pickInnings } from './view';
 import { BattingCard, BowlingCard, SummaryCard } from './Cards';
 import { makeT } from './i18n';
-import { FONTS, hiddenList } from './config';
+import { FONTS, hiddenList, logoList } from './config';
 import { getTheme } from './theme';
 import './templates/templates.css';
 import './templates/scorebug.css';
@@ -43,7 +43,7 @@ function TickerInner({ match, config, tournamentName, connectionLost, view: card
         layout={config.template === 'bar' ? 'bar' : 'full'}
         hidden={hiddenList(config)}
         sponsorText={config.sponsor.text}
-        sponsorLogo={config.sponsor.logo}
+        sponsorLogos={logoList(config.sponsor.logos, config.sponsor.logo)}
         tournamentName={config.brand.tournamentName || tournamentName}
         connectionLost={connectionLost}
         config={config}

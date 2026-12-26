@@ -30,3 +30,31 @@ describe('overlay presets', () => {
     expect(applyPreset(base, OVERLAY_PRESETS[0]).colors).toBeNull();
   });
 });
+
+describe('multiple logos (up to 5 each)', () => {
+  const { logoList, putLogo, removeLogoAt, withLogos, MAX_LOGOS, DEFAULT_OVERLAY_CONFIG: base } = require('../overlayConfig');
+  it('reads an older single logo as the first entry, so existing uploads are kept', () => {
+    expect(logoList(undefined, 'https://x/a.png')).toEqual(['https://x/a.png']);
+    expect(logoList([], '')).toEqual([]);
+  });
+  it('prefers the new list, drops blanks and repeats, and stops at 5', () => {
+    expect(logoList(['a', '', 'a', 'b'], 'old')).toEqual(['a', 'b']);
+    expect(logoList(['1', '2', '3', '4', '5', '6', '7'])).toHaveLength(MAX_LOGOS);
+  });
+  it('adds, replaces and removes one logo at a time', () => {
+    expect(putLogo(['a'], 'b')).toEqual(['a', 'b']);
+    expect(putLogo(['a', 'b'], 'c', 0)).toEqual(['c', 'b']);
+    expect(putLogo(['1', '2', '3', '4', '5'], '6')).toEqual(['1', '2', '3', '4', '5']);
+    expect(removeLogoAt(['a', 'b', 'c'], 1)).toEqual(['a', 'c']);
+  });
+  it('keeps the older single field equal to the first logo', () => {
+    const t = withLogos(base, 'tournament', ['u1', 'u2']);
+    expect(t.brand.tournamentLogos).toEqual(['u1', 'u2']);
+    expect(t.brand.tournamentLogo).toBe('u1');
+    const e = withLogos(t, 'tournament', []);
+    expect(e.brand.tournamentLogo).toBe('');
+    const sp = withLogos(base, 'sponsor', ['s1']);
+    expect(sp.sponsor.logo).toBe('s1');
+    expect(sp.brand).toEqual(base.brand);
+  });
+});

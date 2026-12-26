@@ -134,6 +134,18 @@ const evil = renderTicker({ ...baseMatch, team1Logo: 'javascript:alert(1)' }, { 
 check('non-http logo links are never drawn', !evil.includes('javascript:'));
 check('tournament name from settings overrides the match one', renderTicker(baseMatch, { template: 'sidebar', brand: { tournamentName: 'Premier Cup' } }).includes('Premier Cup'));
 
+// Up to 5 tournament and 5 sponsor logos; an older single logo still shows.
+const imgs = (h, cls) => (h.match(new RegExp('<div class="' + cls + '"[^>]*>.*?</div>'))?.[0].match(/<img /g) ?? []).length;
+const L = (n) => Array.from({ length: n }, (_, i) => `https://x.test/l${i}.png`);
+const multi = renderTicker(baseMatch, { template: 'sidebar', brand: { tournamentName: 'Cup', tournamentLogos: L(7) }, sponsor: { text: 'Acme', logos: L(3) } });
+check('sidebar draws at most 5 tournament logos', imgs(multi, 'tp__tag') === 5);
+check('sidebar draws all 3 sponsor logos', imgs(multi, 'tp__sponsor') === 3);
+const single = renderTicker(baseMatch, { template: 'sidebar', brand: { tournamentName: 'Cup', tournamentLogo: 'https://x.test/old.png' } });
+check('an older single tournament logo is still drawn', single.includes('https://x.test/old.png'));
+const bcLogos = renderTicker(baseMatch, { template: 'broadcast', brand: { tournamentName: 'Cup', tournamentLogos: L(2) } });
+check('broadcast draws both tournament logos', imgs(bcLogos, 'tp__tag') === 2);
+check('classic layout draws sponsor logos', (renderTicker(baseMatch, { template: 'classic', sponsor: { text: 'Acme', logos: L(2) } }).match(/ov__sponsorLogo/g) ?? []).length === 2);
+
 // Language: labels change, names and numbers never do.
 for (const lang of LANGUAGES.map((l) => l.id)) {
   const h = renderTicker(chasingMatch, { template: 'sidebar', lang });

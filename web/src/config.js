@@ -30,8 +30,8 @@ export const DEFAULT_CONFIG = {
   scale: 1, // 0.7 - 3 (Normal = 1)
   position: 'bottom', // 'bottom' | 'top' (bar, broadcast, minimal)
   show: { batsmen: true, bowler: true, partnership: true, fow: true, recent: true, logo: true, sponsor: true, tournament: true },
-  brand: { tournamentName: '', tournamentLogo: '' },
-  sponsor: { text: '', logo: '' },
+  brand: { tournamentName: '', tournamentLogo: '', tournamentLogos: [] },
+  sponsor: { text: '', logo: '', logos: [] },
   lang: 'en',
 };
 
@@ -54,5 +54,11 @@ export const mergeConfig = (saved) => {
 
 /** Only http(s) image links are drawn — never javascript: or data: from a config. */
 export const safeImageUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+
+/** Logos to draw: the new list if present, else the single older logo. Safe links only, at most 5, no repeats. */
+export const logoList = (list, single) => {
+  const src = Array.isArray(list) && list.length > 0 ? list : single ? [single] : [];
+  return Array.from(new Set(src.map(safeImageUrl).filter(Boolean))).slice(0, 5);
+};
 
 export const hiddenList = (config) => Object.entries(config.show).filter(([, v]) => !v).map(([k]) => k);

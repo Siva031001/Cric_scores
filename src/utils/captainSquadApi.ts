@@ -41,7 +41,11 @@ export const claimCaptainInvite = async (tournamentId: string, teamId: string) =
   });
   const invite = (res.snapshot.val() ?? []).find((i: any) => i.teamId === teamId);
   if (!invite || invite.captainUid !== user.uid) throw new Error('This invite already belongs to another captain.');
-  await database().ref(`users/${user.uid}/tournaments/${tournamentId}`).set(true);
+  // Saved at once, so the captain can come back any time: the tournament list entry and the team id.
+  await database().ref().update({
+    [`users/${user.uid}/tournaments/${tournamentId}`]: true,
+    [`users/${user.uid}/captainTeams/${tournamentId}`]: teamId,
+  });
 };
 
 export interface MySquad {
@@ -59,12 +63,25 @@ const squadFrom = (tournamentId: string, t: any, teamId: string): MySquad | null
   };
 };
 
-export const loadMySquad = async (tournamentId: string, teamId: string): Promise<{ squad: MySquad | null; isCaptain: boolean }> => {
+export type SquadLoad = { squad: MySquad | null; isCaptain: boolean; reason?: 'no-tournament' | 'no-team' | 'error' };
+
+// Finds the captain's squad. If the team id passed in is stale or missing, falls back to the
+// invite this user claimed, so the same team is found again (no second team is ever created).
+export const loadMySquad = async (tournamentId: string, teamId?: string | null): Promise<SquadLoad> => {
   const user = getCurrentUser();
-  const snap = await database().ref(`tournaments/${tournamentId}`).once('value');
-  const t = snap.val();
-  const invite = (t?.captainInvites ?? []).find((i: any) => i.teamId === teamId);
-  return { squad: squadFrom(tournamentId, t, teamId), isCaptain: !!user && invite?.captainUid === user.uid };
+  try {
+    const t = (await database().ref(`tournaments/${tournamentId}`).once('value')).val();
+    if (!t) return { squad: null, isCaptain: false, reason: 'no-tournament' };
+    const invites: any[] = t.captainInvites ?? [];
+    let invite = teamId ? invites.find((i) => i.teamId === teamId) : undefined;
+    if (!invite && user) invite = invites.find((i) => i.captainUid === user.uid);
+    if (!invite) return { squad: null, isCaptain: false, reason: 'no-team' };
+    const squad = squadFrom(tournamentId, t, invite.teamId);
+    if (!squad) return { squad: null, isCaptain: false, reason: 'no-team' };
+    return { squad, isCaptain: !!user && invite.captainUid === user.uid };
+  } catch {
+    return { squad: null, isCaptain: false, reason: 'error' };
+  }
 };
 
 /** The team (if any) this user captains inside one tournament. */

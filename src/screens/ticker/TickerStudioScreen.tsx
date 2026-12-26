@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, Switch, Alert, Share, ActivityIndicator, Image } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { launchImageLibrary } from 'react-native-image-picker';
@@ -8,6 +8,7 @@ import { STREAM_THEMES } from '../../utils/streamThemes';
 import {
   DEFAULT_OVERLAY_CONFIG, OverlayConfig, TEMPLATE_OPTIONS, BAR_STYLE_OPTIONS, FONT_OPTIONS, SIZE_OPTIONS, LANGUAGE_OPTIONS,
   SHOW_OPTIONS, BROADCAST_SOFTWARE, isHexColor, OVERLAY_PRESETS, applyPreset,
+  MAX_LOGOS, logoList, putLogo, removeLogoAt, withLogos,
 } from '../../utils/overlayConfig';
 import {
   getMyHomepageMatches, getCurrentUser, subscribeToMatch, getOverlayForMatch, saveOverlay, setOverlayActive,
@@ -30,6 +31,8 @@ export default function TickerStudioScreen({ navigation, route }: any) {
   const [match, setMatch] = useState<any>(null);
   const [myMatches, setMyMatches] = useState<any[] | null>(null);
   const [config, setConfig] = useState<OverlayConfig>(DEFAULT_OVERLAY_CONFIG);
+  const configRef = useRef(config); // latest settings, for upload callbacks that finish later
+  configRef.current = config;
   const [record, setRecord] = useState<OverlayRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -86,18 +89,58 @@ export default function TickerStudioScreen({ navigation, route }: any) {
     return () => clearTimeout(h);
   }, [matchId, previewConfig, previewView]);
 
-  const pickImage = (field: 'tournamentLogo' | 'sponsorLogo') => {
+  // Add a logo (index undefined) or replace the one at `index`. Up to 5 tournament and 5 sponsor logos.
+  // Uploads are never deleted here, so earlier logos stay safe in storage.
+  const pickImage = (kind: 'tournament' | 'sponsor', index?: number) => {
+    const current = kind === 'tournament'
+      ? logoList(config.brand.tournamentLogos, config.brand.tournamentLogo)
+      : logoList(config.sponsor.logos, config.sponsor.logo);
+    if (index === undefined && current.length >= MAX_LOGOS) { Alert.alert('Limit reached', `You can add up to ${MAX_LOGOS} logos. Remove one to add another.`); return; }
     launchImageLibrary({ mediaType: 'photo', quality: 0.8, maxWidth: 600, maxHeight: 600 }, async (res) => {
       const uri = res.assets?.[0]?.uri;
       if (!uri) return;
-      setUploading(field);
+      const busy = `${kind}-${index ?? 'new'}`;
+      setUploading(busy);
       try {
         const url = await uploadLocalImageToStorage(uri, `overlay_assets/${uid}-${Date.now()}.jpg`);
-        if (field === 'tournamentLogo') update({ brand: { ...config.brand, tournamentLogo: url } });
-        else update({ sponsor: { ...config.sponsor, logo: url } });
+        update(withLogos(configRef.current, kind, putLogo(kind === 'tournament'
+          ? logoList(configRef.current.brand.tournamentLogos, configRef.current.brand.tournamentLogo)
+          : logoList(configRef.current.sponsor.logos, configRef.current.sponsor.logo), url, index)));
       } catch (e: any) { Alert.alert('Upload failed', e?.message ?? 'Please try again.'); }
       finally { setUploading(null); }
     });
+  };
+
+  const logoEditor = (kind: 'tournament' | 'sponsor') => {
+    const list = kind === 'tournament'
+      ? logoList(config.brand.tournamentLogos, config.brand.tournamentLogo)
+      : logoList(config.sponsor.logos, config.sponsor.logo);
+    const label = kind === 'tournament' ? 'tournament' : 'sponsor';
+    return (
+      <View style={{ gap: SPACING.sm }}>
+        <Text style={s.note}>{list.length}/{MAX_LOGOS} {label} logos</Text>
+        <View style={s.wrapRow}>
+          {list.map((url, i) => (
+            <View key={url + i} style={s.logoCell}>
+              <Image source={{ uri: url }} style={s.logo} resizeMode="contain" />
+              <View style={s.logoActions}>
+                <TouchableOpacity disabled={!!uploading} onPress={() => pickImage(kind, i)}>
+                  {uploading === `${kind}-${i}` ? <ActivityIndicator size="small" /> : <Text style={s.link}>Replace</Text>}
+                </TouchableOpacity>
+                <TouchableOpacity disabled={!!uploading} onPress={() => update(withLogos(configRef.current, kind, removeLogoAt(list, i)))}>
+                  <Text style={[s.link, { color: COLORS.red }]}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
+        {list.length < MAX_LOGOS && (
+          <TouchableOpacity style={s.smallBtn} disabled={!!uploading} onPress={() => pickImage(kind)}>
+            {uploading === `${kind}-new` ? <ActivityIndicator /> : <Text style={s.smallBtnTxt}>Add {label} logo</Text>}
+          </TouchableOpacity>
+        )}
+      </View>
+    );
   };
 
   const generate = async () => {
@@ -235,17 +278,9 @@ export default function TickerStudioScreen({ navigation, route }: any) {
 
         <Text style={s.h}>5. Branding</Text>
         <TextInput style={s.input} placeholder="Tournament name (optional)" placeholderTextColor={COLORS.textMuted} value={config.brand.tournamentName} onChangeText={(v) => update({ brand: { ...config.brand, tournamentName: v } })} />
-        <View style={s.logoRow}>
-          {config.brand.tournamentLogo ? <Image source={{ uri: config.brand.tournamentLogo }} style={s.logo} resizeMode="contain" /> : null}
-          <TouchableOpacity style={s.smallBtn} onPress={() => pickImage('tournamentLogo')}>{uploading === 'tournamentLogo' ? <ActivityIndicator /> : <Text style={s.smallBtnTxt}>{config.brand.tournamentLogo ? 'Change' : 'Add'} tournament logo</Text>}</TouchableOpacity>
-          {config.brand.tournamentLogo ? <TouchableOpacity onPress={() => update({ brand: { ...config.brand, tournamentLogo: '' } })}><Text style={s.link}>Remove</Text></TouchableOpacity> : null}
-        </View>
+        {logoEditor('tournament')}
         <TextInput style={s.input} placeholder="Sponsor text (optional)" placeholderTextColor={COLORS.textMuted} value={config.sponsor.text} onChangeText={(v) => update({ sponsor: { ...config.sponsor, text: v } })} />
-        <View style={s.logoRow}>
-          {config.sponsor.logo ? <Image source={{ uri: config.sponsor.logo }} style={s.logo} resizeMode="contain" /> : null}
-          <TouchableOpacity style={s.smallBtn} onPress={() => pickImage('sponsorLogo')}>{uploading === 'sponsorLogo' ? <ActivityIndicator /> : <Text style={s.smallBtnTxt}>{config.sponsor.logo ? 'Change' : 'Add'} sponsor logo</Text>}</TouchableOpacity>
-          {config.sponsor.logo ? <TouchableOpacity onPress={() => update({ sponsor: { ...config.sponsor, logo: '' } })}><Text style={s.link}>Remove</Text></TouchableOpacity> : null}
-        </View>
+        {logoEditor('sponsor')}
         <Text style={s.note}>Team logos come from the match. Sponsor shows in Classic and Sidebar.</Text>
 
         <Text style={s.h}>6. Language</Text>
@@ -348,6 +383,8 @@ const s = StyleSheet.create({
   swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border },
   input: { backgroundColor: COLORS.card, color: COLORS.text, padding: 11, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, ...TYPE.body },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  logoCell: { alignItems: 'center', gap: 4, width: 74 },
+  logoActions: { alignItems: 'center', gap: 2 },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
   logo: { width: 44, height: 44, borderRadius: 6, backgroundColor: '#000' },
   smallBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.md, backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border },

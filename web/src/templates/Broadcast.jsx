@@ -1,5 +1,5 @@
 import { ballLabel, ballClass } from '../view';
-import { safeImageUrl } from '../config';
+import { safeImageUrl, logoList } from '../config';
 import EventGraphic from '../EventGraphic';
 import { useMatchEvents } from '../useMatchEvents';
 
@@ -10,12 +10,12 @@ export default function Broadcast({ match, view, config, t, tournamentName, conn
   const show = (k) => config.show[k];
   const logo = safeImageUrl(view.battingLogo);
   const tName = config.brand.tournamentName || tournamentName;
-  const tLogo = safeImageUrl(config.brand.tournamentLogo);
+  const tLogos = logoList(config.brand.tournamentLogos, config.brand.tournamentLogo);
   return (
     <div className={`tp tp--broadcast tp--${config.position}`}>
       {connectionLost && <div className="ov__connLost">{t('reconnecting')}</div>}
-      {show('tournament') && (tName || tLogo) && (
-        <div className="tp__tag">{tLogo && <img src={tLogo} alt="" />}<span>{tName}</span><span className="tp__live">● {t('live')}</span></div>
+      {show('tournament') && (tName || tLogos.length > 0) && (
+        <div className="tp__tag">{tLogos.map((u) => <img key={u} src={u} alt="" />)}<span>{tName}</span><span className="tp__live">● {t('live')}</span></div>
       )}
       <div className="tp__row">
         <div className="tp__scoreBlock">

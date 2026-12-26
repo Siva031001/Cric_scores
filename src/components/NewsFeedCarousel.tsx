@@ -39,7 +39,7 @@ export default function NewsFeedCarousel() {
           <Text style={s.emptySub}>Posters and announcements will appear here</Text>
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.scroll} snapToInterval={CARD_WIDTH + 12} decelerationRate="fast">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.scroll} snapToInterval={CARD_WIDTH + SPACING.md} decelerationRate="fast">
           {posts.map((p) => (
             <TouchableOpacity key={p.id} style={s.card} activeOpacity={0.9} onPress={() => setOpen(p)}>
               <Image source={{ uri: p.imageUrl }} style={s.img} resizeMode="contain" />
@@ -61,14 +61,15 @@ export default function NewsFeedCarousel() {
 }
 
 const s = StyleSheet.create({
-  wrap: { marginBottom: SPACING.lg },
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.sm },
+  // Same side margin (SPACING.lg) as the search box and the sections below, so everything lines up.
+  wrap: { marginTop: SPACING.sm, marginBottom: SPACING.lg },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: SPACING.lg, marginBottom: SPACING.md },
   title: { ...TYPE.h2, color: COLORS.text },
-  scroll: { gap: 12, paddingRight: SPACING.lg },
+  scroll: { gap: SPACING.md, paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xs },
   card: { width: CARD_WIDTH, backgroundColor: COLORS.card, borderRadius: RADIUS.lg, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.borderSoft, ...SHADOW.md },
   img: { width: '100%', height: CARD_HEIGHT, backgroundColor: '#000' },
-  caption: { ...TYPE.body, fontSize: 13, color: COLORS.text, padding: SPACING.sm },
-  empty: { backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.xl, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderStyle: 'dashed' },
+  caption: { ...TYPE.body, fontSize: 13, color: COLORS.text, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
+  empty: { marginHorizontal: SPACING.lg, backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.xl, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderStyle: 'dashed' },
   emptyTitle: { ...TYPE.title, color: COLORS.text },
   emptySub: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center', padding: SPACING.md },

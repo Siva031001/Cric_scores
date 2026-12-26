@@ -1,5 +1,5 @@
 import { ballLabel, ballClass } from '../view';
-import { safeImageUrl } from '../config';
+import { safeImageUrl, logoList } from '../config';
 import EventGraphic from '../EventGraphic';
 import { useMatchEvents } from '../useMatchEvents';
 
@@ -9,13 +9,13 @@ export default function Sidebar({ match, view, config, t, tournamentName, connec
   const show = (k) => config.show[k];
   const logo = safeImageUrl(view.battingLogo);
   const tName = config.brand.tournamentName || tournamentName;
-  const tLogo = safeImageUrl(config.brand.tournamentLogo);
-  const spLogo = safeImageUrl(config.sponsor.logo);
+  const tLogos = logoList(config.brand.tournamentLogos, config.brand.tournamentLogo);
+  const spLogos = logoList(config.sponsor.logos, config.sponsor.logo);
   return (
     <div className="tp tp--sidebar">
       {connectionLost && <div className="ov__connLost">{t('reconnecting')}</div>}
       <div className="tp__panel">
-        {show('tournament') && (tName || tLogo) && <div className="tp__tag">{tLogo && <img src={tLogo} alt="" />}<span>{tName}</span></div>}
+        {show('tournament') && (tName || tLogos.length > 0) && <div className="tp__tag">{tLogos.map((u) => <img key={u} src={u} alt="" />)}<span>{tName}</span></div>}
         <div className="tp__small">{match.team1} {t('vs')} {match.team2} · {view.inningsNo === 1 ? t('innings1') : t('innings2')}</div>
         <div className="tp__scoreBlock">
           {logo && <img className="tp__logo" src={logo} alt="" />}
@@ -51,8 +51,8 @@ export default function Sidebar({ match, view, config, t, tournamentName, connec
         {show('fow') && view.fow.length > 0 && (
           <div className="tp__small">{t('fow')}: {view.fow.map((w) => `${w.wicketNumber}-${w.retired ? 'ret' : w.score}`).join('  ')}</div>
         )}
-        {show('sponsor') && (config.sponsor.text || spLogo) && (
-          <div className="tp__sponsor">{spLogo && <img src={spLogo} alt="" />}<span>{config.sponsor.text}</span></div>
+        {show('sponsor') && (config.sponsor.text || spLogos.length > 0) && (
+          <div className="tp__sponsor">{spLogos.map((u) => <img key={u} src={u} alt="" />)}<span>{config.sponsor.text}</span></div>
         )}
       </div>
       {event && <EventGraphic event={event} t={t} />}

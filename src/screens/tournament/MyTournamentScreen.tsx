@@ -3,6 +3,7 @@ import {
   View, Text, TouchableOpacity, StyleSheet,
   FlatList, ActivityIndicator,
 } from 'react-native';
+import { findMyCaptainTeam } from '../../utils/captainSquadApi';
 import { getMyTournaments, getParticipatingTournaments, getCurrentUser, getTournamentDisplayStatus } from '../../utils/firebase';
 import { Tournament } from '../../types/cricket';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
@@ -111,8 +112,8 @@ export default function MyTournamentScreen({ navigation }: any) {
               <View style={styles.cardHeader}>
                 <Text style={styles.cardName}>{item.name}</Text>
                 <Badge
-                  label={displayStatus === 'live' ? 'LIVE' : displayStatus === 'completed' ? 'Done' : 'Upcoming'}
-                  tone={displayStatus === 'live' ? 'live' : displayStatus === 'completed' ? 'success' : 'info'}
+                  label={displayStatus === 'live' ? 'LIVE' : displayStatus === 'completed' ? 'Done' : displayStatus === 'cancelled' ? 'Cancelled' : 'Upcoming'}
+                  tone={displayStatus === 'live' ? 'live' : displayStatus === 'completed' ? 'success' : displayStatus === 'cancelled' ? 'error' : 'info'}
                 />
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
@@ -136,6 +137,13 @@ export default function MyTournamentScreen({ navigation }: any) {
                 <AppIcon emoji="📍" size={13} color={COLORS.textSecondary} />
                 <Text style={[styles.cardSub, { marginBottom: 0 }]}>{item.venue}</Text>
               </View>
+              ) : null}
+              {findMyCaptainTeam(item) ? (
+                <TouchableOpacity
+                  style={styles.actionBtn}
+                  onPress={() => navigation.navigate('CaptainSquad', { tournamentId: item.id, teamId: findMyCaptainTeam(item)!.teamId })}>
+                  <Text style={styles.actionTxt}>👥  Manage squad — {findMyCaptainTeam(item)!.teamName}</Text>
+                </TouchableOpacity>
               ) : null}
               <View style={styles.cardFooter}>
                 <Text style={styles.cardInfo}>

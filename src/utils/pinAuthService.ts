@@ -1,4 +1,4 @@
-import { friendlyOtpError } from './otpErrors';
+import { friendlyOtpError, withTimeout, OTP_REQUEST_TIMEOUT_MS } from './otpErrors';
 // ── PIN Auth Service ──────────────────────────────────────────
 // Handles phone+PIN account creation/login and single-active-device
 // session enforcement, backed by Firebase Realtime Database.
@@ -205,6 +205,13 @@ export const logoutLocalSession = async () => {
 };
 
 // Change PIN — requires the current PIN for verification.
+/** Checks the account PIN without changing anything. Used to confirm sensitive actions such as deleting the account. */
+export const verifyAccountPin = async (phone: string, pin: string): Promise<boolean> => {
+  const key = normalizePhone(phone);
+  const record = (await database().ref(`pinAuth/${key}`).once('value')).val();
+  return !!record && verifyPin(pin, record.salt, record.pinHash);
+};
+
 export const changePin = async (phone: string, oldPin: string, newPin: string): Promise<{ success: boolean; error?: string }> => {
   const key = normalizePhone(phone);
   const snap = await database().ref(`pinAuth/${key}`).once('value');
@@ -240,7 +247,7 @@ export const startForgotPasswordOtp = async (phone: string) => {
   }
 
   try {
-    const confirmation = await auth().signInWithPhoneNumber('+91' + key);
+    const confirmation = await withTimeout(auth().signInWithPhoneNumber('+91' + key), OTP_REQUEST_TIMEOUT_MS);
     // The SMS is already on its way. Do not make the user wait for the counter to be saved.
     recordOtpSent(key).catch((e: any) => console.warn('recordOtpSent failed:', e?.code));
     return { success: true, confirmation };

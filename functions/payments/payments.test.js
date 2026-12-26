@@ -18,7 +18,15 @@ const makeStore = (seed = {}) => {
   return {
     data, get, set,
     update: async (p, o) => { const cur = (await get(p)) || {}; await set(p, { ...cur, ...o }); },
-    transaction: async (p, fn) => { const cur = await get(p); const nv = fn(cur); if (nv === undefined) return { committed: false, value: cur }; await set(p, nv); return { committed: true, value: nv }; },
+    // Behaves like the real Admin SDK: the callback is first run with null (nothing cached yet).
+    // Returning undefined then aborts for good; otherwise it is run again with the stored value.
+    transaction: async (p, fn) => {
+      let nv = fn(null);
+      if (nv === undefined) return { committed: false, value: null };
+      const cur = await get(p);
+      if (cur !== null) { nv = fn(cur); if (nv === undefined) return { committed: false, value: cur }; }
+      await set(p, nv); return { committed: true, value: nv };
+    },
   };
 };
 
@@ -191,4 +199,16 @@ test('an old unpaid order is not reused', async () => {
   clock += 21 * 60 * 1000;
   const b = await H.createOrder(deps, U, { planId: 'one_day' });
   assert.notStrictEqual(b.reused, true);
+});
+
+test('a webhook that fails part-way is processed again when Razorpay retries', async () => {
+  const store = makeStore({ payments: { order_1: { orderId: 'order_1', uid: 'u1', planId: 'one_day', planName: 'One Day', scope: 'time', amount: PLANS.one_day.amount, currency: 'INR', status: 'created' } } });
+  const realSet = store.set;
+  let broken = true;
+  store.set = async (p, v) => { if (broken && p.startsWith('invoices/')) { broken = false; throw new Error('boom'); } return realSet(p, v); };
+  const rawBody = Buffer.from(JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_1', order_id: 'order_1', amount: PLANS.one_day.amount, currency: 'INR' } } } }));
+  const signature = require('crypto').createHmac('sha256', 'whsec').update(rawBody).digest('hex');
+  const send = () => H.handleWebhook(mkDeps(store), { rawBody, signature, eventId: 'evt_retry' });
+  await assert.rejects(send());
+  assert.equal((await send()).body, 'ok');
 });

@@ -30,13 +30,27 @@ describe('scorecard PDF helpers', () => {
     expect(html).toContain('Ground &lt;1&gt;');
     expect(html).not.toContain('Ground <1>');
   });
-  it('centres the teams and venue, keeps the Match ID in the corner, adds the watermark', () => {
+  it('centres the teams, puts Match ID then venue in the corner, adds the watermark', () => {
     const html = buildScorecardHtml('M1', match, helpers);
     expect(html).toContain('h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }');
-    expect(html).toMatch(/\.meta \{[^}]*text-align: center/);
-    expect(html).toContain('<div class="mid">Match ID: M1</div>');
+    expect(html).toMatch(/\.corner \{[^}]*text-align: right/);
+    expect(html).toContain('<div class="mid">Match ID: M1</div><div class="venue">Ground &lt;1&gt;</div>');
+    expect(html).not.toContain('Venue:');
     expect(html).toContain('<div class="wm">CRICSCORES</div>');
-    expect(html.indexOf('Chennai Kings vs Madurai XI')).toBeLessThan(html.indexOf('Ground &lt;1&gt;'));
+    expect(html.indexOf('Match ID: M1')).toBeLessThan(html.indexOf('Chennai Kings vs Madurai XI'));
+  });
+  it('shows the toss, and the result then Player of the Match at the bottom', () => {
+    const full = { ...match, tossWinner: 'Madurai XI', tossChoice: 'Bowl', winner: 'Chennai Kings won by 25 runs', manOfMatch: { name: 'Arun Kumar' } };
+    const html = buildScorecardHtml('M1', full, helpers);
+    expect(html).toContain('Madurai XI won the toss and chose to bowl');
+    expect(html).toContain('Result: Chennai Kings won by 25 runs');
+    expect(html).toContain('Player of the Match: Arun Kumar');
+    expect(html.indexOf('Result:')).toBeLessThan(html.indexOf('Player of the Match'));
+  });
+  it('leaves out toss and Player of the Match when not recorded', () => {
+    const html = buildScorecardHtml('M1', match, helpers);
+    expect(html).not.toContain('won the toss');
+    expect(html).not.toContain('Player of the Match');
   });
   it('returns the PDF as base64 (no file path), asking the library for base64', async () => {
     const convert = jest.fn().mockResolvedValue({ base64: 'QUJD', filePath: '/some/path.pdf' });

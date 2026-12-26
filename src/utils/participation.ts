@@ -31,3 +31,13 @@ export const findPlayerTeam = (tournament: { teams?: SquadTeam[] } | null | unde
 
 export const captainName = (team: SquadTeam | null | undefined): string | null =>
   (team?.players ?? []).find((p) => p?.isCaptain)?.name ?? null;
+
+/** Has any match of this tournament been started or finished? (fixtures in the overall list, pools or knockout) */
+export const hasPlayedMatches = (t: any): boolean => {
+  const fixtures: any[] = [
+    ...(t?.matches ?? []),
+    ...((t?.pools ?? []).flatMap((p: any) => p?.matches ?? [])),
+    ...(t?.knockoutFixtures ?? []),
+  ];
+  return fixtures.some((f) => f && (f.status === 'live' || f.status === 'completed' || !!f.matchId));
+};

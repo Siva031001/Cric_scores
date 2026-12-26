@@ -28,7 +28,7 @@ export default function Overlay({
   layout,
   hidden,
   sponsorText,
-  sponsorLogo,
+  sponsorLogos = [],
   tournamentName,
   connectionLost,
   config = DEFAULT_CONFIG,
@@ -159,9 +159,9 @@ export default function Overlay({
             </div>
           )}
 
-          {show('sponsor') && (sponsorText || sponsorLogo) && (
+          {show('sponsor') && (sponsorText || sponsorLogos.length > 0) && (
             <div className="ov__sponsor">
-              {sponsorLogo && <img className="ov__sponsorLogo" src={sponsorLogo} alt="" />}
+              {sponsorLogos.map((u) => <img key={u} className="ov__sponsorLogo" src={u} alt="" />)}
               {sponsorText && <span>{sponsorText}</span>}
             </div>
           )}

@@ -1,4 +1,4 @@
-import { playerIndexEntries, findPlayerTeam, captainName } from '../participation';
+import { playerIndexEntries, findPlayerTeam, captainName, hasPlayedMatches } from '../participation';
 
 const teams = [
   { teamId: 'tA', teamName: 'Lions', players: [{ globalPlayerId: 'P1', isCaptain: true, name: 'Ravi' }, { name: 'Guest' }] },
@@ -24,5 +24,12 @@ describe('participation', () => {
   it('reads the captain name', () => {
     expect(captainName(teams[0])).toBe('Ravi');
     expect(captainName(teams[1])).toBeNull();
+  });
+  it('knows whether any match was played', () => {
+    expect(hasPlayedMatches({})).toBe(false);
+    expect(hasPlayedMatches({ matches: [{ id: 1, status: 'upcoming' }] })).toBe(false);
+    expect(hasPlayedMatches({ matches: [{ id: 1, status: 'completed', matchId: 'M1' }] })).toBe(true);
+    expect(hasPlayedMatches({ pools: [{ matches: [{ id: 2, matchId: 'M2' }] }] })).toBe(true);
+    expect(hasPlayedMatches({ knockoutFixtures: [{ id: 3, status: 'live' }] })).toBe(true);
   });
 });

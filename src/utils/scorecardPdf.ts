@@ -55,26 +55,34 @@ const inningsHtml = (
   <table><tr><th>Bowler</th><th class="n">O</th><th class="n">M</th><th class="n">R</th><th class="n">W</th><th class="n">Eco</th></tr>${bowlRows}</table>`;
 };
 
+/** "Chennai Kings won the toss and chose to bat" (empty when the toss was not recorded). */
+const tossLine = (match: any): string =>
+  match?.tossWinner && match?.tossChoice
+    ? `${match.tossWinner} won the toss and chose to ${String(match.tossChoice).toLowerCase()}`
+    : '';
+
 export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers): string => `
 <html><head><meta charset="utf-8"><style>
   body { font-family: Helvetica, Arial, sans-serif; color: #111; padding: 8px; }
   .wm { position: fixed; top: 42%; left: 0; width: 100%; text-align: center; font-size: 84px; font-weight: bold; letter-spacing: 8px;
         color: rgba(26, 111, 168, 0.07); transform: rotate(-28deg); z-index: -1; }
-  .mid { position: absolute; top: 4px; right: 8px; font-size: 11px; color: #555; }
+  .corner { text-align: right; font-size: 11px; color: #555; line-height: 1.4; }
   h1 { font-size: 20px; margin: 0 0 4px; text-align: center; } h2 { font-size: 16px; margin: 18px 0 6px; border-bottom: 2px solid #1a6fa8; padding-bottom: 4px; }
   .score { float: right; } .meta { color: #555; font-size: 12px; margin-bottom: 6px; text-align: center; }
+  .pom { font-size: 13px; font-weight: bold; margin-top: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 6px; }
   th { text-align: left; background: #eef3f8; padding: 5px; } td { padding: 5px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
   .n { text-align: right; width: 38px; } .b { font-weight: bold; } .sub { color: #666; font-size: 10px; }
   .extras { font-size: 11px; color: #333; margin: 2px 0 8px; } .result { font-size: 14px; font-weight: bold; margin-top: 16px; }
 </style></head><body>
   <div class="wm">CRICSCORES</div>
-  <div class="mid">Match ID: ${esc(matchId)}</div>
+  <div class="corner"><div class="mid">Match ID: ${esc(matchId)}</div>${match.venue ? `<div class="venue">${esc(match.venue)}</div>` : ''}</div>
   <h1>${esc(match.team1)} vs ${esc(match.team2)}</h1>
-  ${match.venue ? `<div class="meta">${esc(match.venue)}</div>` : ''}
+  ${tossLine(match) ? `<div class="meta">${esc(tossLine(match))}</div>` : ''}
   ${inningsHtml(match.team1, match.team1Players, match.team2Players, match.innings1, helpers)}
   ${match.innings2 ? inningsHtml(match.team2, match.team2Players, match.team1Players, match.innings2, helpers) : ''}
   ${match.winner ? `<div class="result">Result: ${esc(match.winner)}</div>` : ''}
+  ${match.manOfMatch?.name ? `<div class="pom">Player of the Match: ${esc(match.manOfMatch.name)}</div>` : ''}
   ${match.summaryText ? `<p class="extras">${esc(match.summaryText).replace(/\n/g, '<br/>')}</p>` : ''}
 </body></html>`;
 

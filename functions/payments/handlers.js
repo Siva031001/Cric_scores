@@ -80,7 +80,7 @@ const activate = async (deps, orderId, rzpPayment) => {
   let flipped = false;
   const res = await store.transaction(`payments/${orderId}`, (cur) => {
     flipped = false;
-    if (!cur) return undefined;
+    if (!cur) return cur; // first run may see null: let the database retry, do not abort
     if (cur.status === 'paid' || cur.status === 'refunded' || cur.status === 'partially_refunded') return undefined;
     flipped = true;
     return { ...cur, status: 'paid', paidAt: t, razorpayPaymentId: rzpPayment.id, method: rzpPayment.method || null };
@@ -151,17 +151,23 @@ const handleWebhook = async (deps, { rawBody, signature, eventId }) => {
     const dup = await store.transaction(`webhookEvents/${eventId}`, (c) => (c ? undefined : { event: evt.event, at: now() }));
     if (!dup.committed) return { http: 200, body: 'duplicate' };
   }
-  const payEntity = evt.payload && evt.payload.payment && evt.payload.payment.entity;
-  const refEntity = evt.payload && evt.payload.refund && evt.payload.refund.entity;
+  try {
+    const payEntity = evt.payload && evt.payload.payment && evt.payload.payment.entity;
+    const refEntity = evt.payload && evt.payload.refund && evt.payload.refund.entity;
 
-  if (evt.event === 'payment.captured' && payEntity) {
-    const rec = await store.get(`payments/${payEntity.order_id}`);
-    if (rec && rec.amount === payEntity.amount && rec.currency === payEntity.currency) await activate(deps, payEntity.order_id, payEntity);
-  } else if (evt.event === 'payment.failed' && payEntity) {
-    const rec = await store.get(`payments/${payEntity.order_id}`);
-    if (rec && rec.status !== 'paid') await store.update(`payments/${payEntity.order_id}`, { status: 'failed', failedAt: now() });
-  } else if (refEntity && /^refund\.(created|processed|failed)$/.test(evt.event)) {
-    await applyRefundEvent(deps, evt.event, refEntity);
+    if (evt.event === 'payment.captured' && payEntity) {
+      const rec = await store.get(`payments/${payEntity.order_id}`);
+      if (rec && rec.amount === payEntity.amount && rec.currency === payEntity.currency) await activate(deps, payEntity.order_id, payEntity);
+    } else if (evt.event === 'payment.failed' && payEntity) {
+      const rec = await store.get(`payments/${payEntity.order_id}`);
+      if (rec && rec.status !== 'paid') await store.update(`payments/${payEntity.order_id}`, { status: 'failed', failedAt: now() });
+    } else if (refEntity && /^refund\.(created|processed|failed)$/.test(evt.event)) {
+      await applyRefundEvent(deps, evt.event, refEntity);
+    }
+  } catch (e) {
+    // Forget the event so that Razorpay's retry is processed instead of being ignored as a duplicate.
+    if (eventId) await store.set(`webhookEvents/${eventId}`, null);
+    throw e;
   }
   return { http: 200, body: 'ok' };
 };
@@ -184,7 +190,7 @@ const applyRefundEvent = async (deps, event, ref) => {
   }
   const status = event === 'refund.processed' ? 'processed' : event === 'refund.failed' ? 'failed' : 'processing';
   await store.transaction(`refunds/${refundId}`, (cur) => {
-    if (!cur) return undefined;
+    if (!cur) return cur;
     if (cur.status === 'processed') return undefined; // never go backwards
     return { ...cur, status, refundedAmount: status === 'processed' ? ref.amount : 0, bankReference: (ref.acquirer_data && ref.acquirer_data.arn) || cur.bankReference || null, processedAt: status === 'processed' ? now() : cur.processedAt || null };
   });
@@ -306,7 +312,7 @@ const reviewRefund = async (deps, uid, { refundId, decision, amount, note } = {}
   let reserved = false;
   await store.transaction(`payments/${ref.orderId}`, (p) => {
     reserved = false;
-    if (!p) return undefined;
+    if (!p) return p;
     if (want > L.refundable(p)) return undefined;
     reserved = true;
     return { ...p, refundReserved: (p.refundReserved || 0) + want };

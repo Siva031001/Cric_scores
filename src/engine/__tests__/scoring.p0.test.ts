@@ -8,6 +8,7 @@
 
 import { deriveEvent, ScoringAction, __resetDeriveCounter, MAX_RUNS_PER_DELIVERY } from '../derive';
 import { reduceInnings, statKey } from '../reduce';
+import { undoLast } from '../history';
 import { resolveRules } from '../profiles';
 import { CompetitionRules, EngineError, InningsSetup, MatchEvent } from '../types';
 
@@ -332,12 +333,12 @@ describe('retirement', () => {
     expect(state.bowlerStats[statKey(20)].wickets).toBe(0);
   });
 
-  it('lets a retired hurt batter come back and keep their score', () => {
+  it('lets a retired hurt batter come back after another batter is dismissed, keeping their score', () => {
     const { state } = play([
       { type: 'RUNS', runs: 4, boundary: 4 },
       { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
       { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
-      { type: 'RUNS', runs: 1 },
+      { type: 'WICKET', dismissal: 'BOWLED' } as ScoringAction,
       { type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' },
       { type: 'RUNS', runs: 2 },
     ]);
@@ -345,7 +346,86 @@ describe('retirement', () => {
     expect(bs.retired).toBeNull();
     expect(bs.isOut).toBe(false);
     expect(bs.runs).toBe(6); // 4 before, 2 after
-    expect(state.wickets).toBe(0);
+    expect(bs.balls).toBe(2); // one ball before, one after; the return is not a delivery
+    expect(bs.fours).toBe(1);
+    expect(state.wickets).toBe(1); // only the real wicket; the return is not one
+    expect(state.balls).toBe(3); // 3 deliveries, the return added none
+    expect(state.strikerId).toBe(0);
+    expect(state.retired.filter(r => !r.returned)).toHaveLength(0);
+    expect(state.battingOrder.filter(id => id === 0)).toHaveLength(1); // no duplicate record
+  });
+
+  it('lets a retired hurt batter come back when another batter retires out', () => {
+    const { state } = play([
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+      { type: 'RETIREMENT', playerId: 1, retirementType: 'RETIRED_OUT' },
+      { type: 'RETURN_TO_BAT', playerId: 0, slot: 'nonStriker' },
+    ]);
+    expect(state.nonStrikerId).toBe(0);
+    expect(state.strikerId).toBe(2);
+    expect(state.awaitingBatsmanSlot).toBeNull();
+  });
+
+  it('keeps several retired hurt batters available and returns them one at a time', () => {
+    const { state } = play([
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+      { type: 'RETIREMENT', playerId: 1, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 3, slot: 'nonStriker' },
+      { type: 'WICKET', dismissal: 'BOWLED' } as ScoringAction,
+      { type: 'RETURN_TO_BAT', playerId: 1, slot: 'striker' },
+    ]);
+    const waiting = state.retired.filter(r => r.type === 'RETIRED_HURT' && !r.returned).map(r => r.playerId);
+    expect(waiting).toEqual([0]);
+  });
+
+  it('refuses to bring a batter back when no crease is empty (never removes an active batter)', () => {
+    const { state } = play([
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+    ]);
+    expect(() => deriveEvent({ type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' }, state, rules, { inningsKey: 'innings1', seq: 9, timestamp: 0 }))
+      .toThrow(/crease is empty/);
+  });
+
+  it('refuses to bring back a dismissed or retired-out batter', () => {
+    const { state } = play([
+      { type: 'RETIREMENT', playerId: 1, retirementType: 'RETIRED_OUT' },
+    ]);
+    expect(() => deriveEvent({ type: 'RETURN_TO_BAT', playerId: 1, slot: 'nonStriker' }, state, rules, { inningsKey: 'innings1', seq: 9, timestamp: 0 }))
+      .toThrow(/retired hurt/);
+  });
+
+  it('does not let a retired hurt batter be added as a brand-new batter', () => {
+    const { state } = play([{ type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' }]);
+    expect(() => deriveEvent({ type: 'NEW_BATSMAN', playerId: 0 }, state, rules, { inningsKey: 'innings1', seq: 9, timestamp: 0 }))
+      .toThrow(/Return to Bat/);
+  });
+
+  it('undo removes only the return, putting the empty crease prompt back', () => {
+    const { events } = play([
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+      { type: 'WICKET', dismissal: 'BOWLED' } as ScoringAction,
+      { type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' },
+    ]);
+    const after = reduceInnings(undoLast(events).events, setup, rules);
+    expect(after.awaitingBatsmanSlot).toBe('striker');
+    expect(after.retired.filter(r => !r.returned).map(r => r.playerId)).toEqual([0]);
+    expect(after.wickets).toBe(1);
+  });
+
+  it('can retire hurt, return, and retire hurt again without a stale record', () => {
+    const { state } = play([
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+      { type: 'NEW_BATSMAN', playerId: 2, slot: 'striker' },
+      { type: 'RETIREMENT', playerId: 2, retirementType: 'RETIRED_OUT' },
+      { type: 'RETURN_TO_BAT', playerId: 0, slot: 'striker' },
+      { type: 'RETIREMENT', playerId: 0, retirementType: 'RETIRED_HURT' },
+    ]);
+    expect(state.retired.filter(r => r.playerId === 0 && !r.returned)).toHaveLength(1);
+    expect(state.batsmanStats[statKey(0)].retired).toBe('RETIRED_HURT');
   });
 
   it('retired out counts as a wicket with no bowler credit', () => {

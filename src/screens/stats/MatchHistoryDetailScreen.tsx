@@ -8,6 +8,7 @@ import { COLORS, RADIUS, SPACING, TYPE, SHADOW, GRADIENTS } from '../../constant
 import Header from '../../components/Header';
 import AppIcon from '../../components/AppIcon';
 import DateField from '../../components/DateField';
+import StatsTable, { StatsCol } from '../../components/StatsTable';
 
 // Partnerships come from the rules engine.
 //
@@ -23,6 +24,56 @@ const partnershipsFor = (inn: any, players: any[], match: any) =>
     balls: p.balls,
     unbeaten: p.unbeaten,
   }));
+
+// Same table design as Tournament Statistics. The numbers come from this screen's own
+// match-history calculations (batMap / bolMap / fieldMap), not from tournament totals.
+const BAT_COLS: StatsCol[] = [
+  { label: 'Inn', w: 34, get: (r: any) => String(r.bs.innings) },
+  { label: 'Runs', w: 46, sort: 'runs', get: (r: any) => String(r.bs.runs) },
+  { label: 'HS', w: 42, get: (r: any) => String(r.bs.scores.length > 0 ? Math.max(...r.bs.scores) : 0) },
+  { label: 'Avg', w: 46, sort: 'avg', get: (r: any) => batAvgText(r) },
+  { label: 'SR', w: 48, sort: 'sr', get: (r: any) => r.srN.toFixed(1) },
+  { label: '4s/6s', w: 50, get: (r: any) => `${r.bs.fours}/${r.bs.sixes}` },
+];
+const BOWL_COLS: StatsCol[] = [
+  { label: 'Inn', w: 34, get: (r: any) => String(r.bw.innings) },
+  { label: 'Ov', w: 42, get: (r: any) => `${r.bw.overs ?? 0}.${r.bw.balls ?? 0}` },
+  { label: 'Wkts', w: 44, sort: 'wickets', get: (r: any) => String(r.bw.wickets ?? 0) },
+  { label: 'Econ', w: 46, sort: 'eco', get: (r: any) => (r.ecoN < 999 ? r.ecoN.toFixed(2) : '0.00') },
+  { label: 'Avg', w: 46, sort: 'bowlAvg', get: (r: any) => (r.bowlAvgN < 999 ? r.bowlAvgN.toFixed(1) : '-') },
+  { label: 'Best', w: 44, get: (r: any) => bestFigures(r.bw) },
+];
+const FIELD_COLS: StatsCol[] = [
+  { label: 'Ct', w: 44, get: (r: any) => String(r.catches ?? 0) },
+  { label: 'RO', w: 44, get: (r: any) => String(r.runOuts ?? 0) },
+  { label: 'St', w: 44, get: (r: any) => String(r.stumpings ?? 0) },
+  { label: 'Total', w: 54, get: (r: any) => String((r.catches ?? 0) + (r.runOuts ?? 0) + (r.stumpings ?? 0)) },
+];
+const batAvgText = (r: any) => (r.bs.outs > 0 ? r.avgN.toFixed(1) : r.bs.runs > 0 ? r.bs.runs + '*' : '0');
+const bestFigures = (bw: any) => {
+  const figs = bw.figures ?? [];
+  if (figs.length === 0) return '-';
+  const b = [...figs].sort((x: any, y: any) => y.w - x.w || x.r - y.r)[0];
+  return `${b.w}/${b.r}`;
+};
+const batLines = (r: any): [string, string][] => {
+  const sc: number[] = r.bs.scores ?? [];
+  return [
+    ['Innings', String(r.bs.innings)], ['Runs', String(r.bs.runs)], ['Highest score', String(sc.length ? Math.max(...sc) : 0)],
+    ['Average', batAvgText(r)], ['Strike rate', r.srN.toFixed(1)], ['Fours', String(r.bs.fours)], ['Sixes', String(r.bs.sixes)],
+    ['Fifties', String(sc.filter(x => x >= 50 && x < 100).length)], ['Hundreds', String(sc.filter(x => x >= 100).length)],
+  ];
+};
+const bowlLines = (r: any): [string, string][] => {
+  const bw = r.bw;
+  const balls = (bw.overs ?? 0) * 6 + (bw.balls ?? 0);
+  return [
+    ['Innings bowled', String(bw.innings)], ['Overs', `${bw.overs ?? 0}.${bw.balls ?? 0}`], ['Runs conceded', String(bw.runs ?? 0)],
+    ['Wickets', String(bw.wickets ?? 0)], ['Economy', r.ecoN < 999 ? r.ecoN.toFixed(2) : '0.00'],
+    ['Bowling SR', (bw.wickets ?? 0) > 0 ? (balls / bw.wickets).toFixed(1) : '-'], ['Average', r.bowlAvgN < 999 ? r.bowlAvgN.toFixed(1) : '-'],
+    ['Wides', String(bw.wides ?? 0)], ['No balls', String(bw.noBalls ?? 0)], ['Best bowling', bestFigures(bw)],
+  ];
+};
 
 type SortKey = 'runs' | 'avg' | 'sr' | 'wickets' | 'eco' | 'bowlAvg';
 type DateFilter = 'today' | 'week' | 'month60' | 'custom' | 'lifetime';
@@ -47,6 +98,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
   const [range, setRange] = useState<{ start: number; end: number } | null>(null);
   const [batSort, setBatSort] = useState<SortKey>('runs');
   const [bolSort, setBolSort] = useState<SortKey>('wickets');
+  const [detail, setDetail] = useState<{ title: string; lines: [string, string][] } | null>(null);
   // Live current name per globalPlayerId, so a post-registration rename
   // (or a former guest name) overrides whatever was frozen into each old
   // match's roster at play time. Populated once matches load; see effect below.
@@ -260,17 +312,6 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
   });
   const topPartnerships = [...allPartnerships].sort((a, b) => b.runs - a.runs).slice(0, 5);
 
-  const StatRow = ({ label, value, highlight, index }: any) => (
-    <View style={[
-      s.statRow,
-      typeof index === 'number' && index % 2 === 1 && s.statRowAlt,
-      highlight && s.statRowHighlight,
-    ]}>
-      <Text style={s.statLbl}>{label}</Text>
-      <Text style={[s.statVal, highlight && { color: COLORS.primaryLight }]}>{value ?? '-'}</Text>
-    </View>
-  );
-
   const ScoreStrip = ({ scores }: { scores: number[] }) => {
     if (!scores || scores.length === 0) return null;
     const recent = scores.slice(-8);
@@ -325,12 +366,6 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
     if (bolSort === 'bowlAvg') return x[3] - y[3];
     return y[1].wickets - x[1].wickets;
   });
-
-  const SortChip = ({ label, active, onPress }: any) => (
-    <TouchableOpacity style={[s.sortChip, active && s.sortChipActive]} onPress={onPress} activeOpacity={0.7}>
-      <Text style={[s.sortChipTxt, active && s.sortChipTxtActive]}>{label}</Text>
-    </TouchableOpacity>
-  );
 
   const SectionHeader = ({ title, subtitle }: any) => (
     <View style={s.sectionHeader}>
@@ -575,45 +610,13 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
             ) : (
               <>
                 <SectionHeader title="Batting Stats" subtitle={Object.keys(batMap).length + ' player' + (Object.keys(batMap).length !== 1 ? 's' : '')} />
-                <View style={s.sortRow}>
-                  <SortChip label="Runs" active={batSort === 'runs'} onPress={() => setBatSort('runs')} />
-                  <SortChip label="Average" active={batSort === 'avg'} onPress={() => setBatSort('avg')} />
-                  <SortChip label="Strike Rate" active={batSort === 'sr'} onPress={() => setBatSort('sr')} />
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: SPACING.lg, gap: 12 }}>
-  {battingEntries.map(([id, bs, avgN, srN]: any) => {
-    const avg = bs.outs > 0 ? avgN.toFixed(1) : bs.runs > 0 ? bs.runs + '*' : '0';
-    const sr = srN.toFixed(1);
-    const hs = bs.scores.length > 0 ? Math.max(...bs.scores) : 0;
-    const fifties  = bs.scores.filter((x: number) => x >= 50 && x < 100).length;
-    const hundreds = bs.scores.filter((x: number) => x >= 100).length;
-    return (
-      <View key={id} style={[s.pCard, { width: 220, marginHorizontal: 0 }]}>
-        <View style={s.cardEdge} pointerEvents="none" />
-        <View style={s.pCardHead}>
-          <View style={[s.pAvatar, SHADOW.glow(COLORS.primary)]}>
-            <Text style={s.pAvatarTxt}>{(bs.name ?? 'P').charAt(0).toUpperCase()}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.pName} numberOfLines={1}>{bs.name}</Text>
-            <Text style={s.pSub}>{bs.innings} inn</Text>
-          </View>
-        </View>
-        <View style={s.pHighlight}>
-          <View pointerEvents="none" style={[s.pHighlightTint, { backgroundColor: COLORS.primary }]} />
-          <Text style={s.pHNum}>{bs.runs}</Text>
-          <Text style={s.pHLbl}>RUNS</Text>
-        </View>
-        <View style={s.statGrid}>
-          <StatRow label="SR" value={sr} highlight index={0} />
-          <StatRow label="Avg" value={avg} highlight index={1} />
-          <StatRow label="HS" value={hs} index={2} />
-          <StatRow label="4s/6s" value={bs.fours + '/' + bs.sixes} index={3} />
-        </View>
-      </View>
-    );
-  })}
-</ScrollView>
+                <StatsTable
+                  cols={BAT_COLS}
+                  rows={battingEntries.map(([id, bs, avgN, srN]: any) => ({ key: String(id), name: bs.name, bs, avgN, srN }))}
+                  sortKey={batSort}
+                  onSort={(k) => setBatSort(k as SortKey)}
+                  onRowPress={(r) => setDetail({ title: r.name, lines: batLines(r) })}
+                />
               </>
             )}
           </View>
@@ -632,48 +635,13 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
             ) : (
               <>
                 <SectionHeader title="Bowling Stats" subtitle={Object.keys(bolMap).length + ' player' + (Object.keys(bolMap).length !== 1 ? 's' : '')} />
-                <View style={s.sortRow}>
-                  <SortChip label="Wickets" active={bolSort === 'wickets'} onPress={() => setBolSort('wickets')} />
-                  <SortChip label="Economy" active={bolSort === 'eco'} onPress={() => setBolSort('eco')} />
-                  <SortChip label="Average" active={bolSort === 'bowlAvg'} onPress={() => setBolSort('bowlAvg')} />
-                </View>
-                {bowlingEntries.map(([id, bw, ecoN, bowlAvgN]: any) => {
-                  const eco = ecoN < 999 ? ecoN.toFixed(2) : '0.00';
-                  const totalBalls = (bw.overs ?? 0) * 6 + (bw.balls ?? 0);
-                  const bowlSR  = (bw.wickets ?? 0) > 0 ? (totalBalls / bw.wickets).toFixed(1) : '-';
-                  const bowlAvg = bowlAvgN < 999 ? bowlAvgN.toFixed(1) : '-';
-                  const figs    = bw.figures ?? [];
-                  const bbf     = figs.length > 0 ? [...figs].sort((a: any, b: any) => b.w - a.w || a.r - b.r)[0] : null;
-                  return (
-                    <View key={id} style={s.pCard}>
-                      <View style={s.cardEdge} pointerEvents="none" />
-                      <View style={s.pCardHead}>
-                        <View style={[s.pAvatar, { backgroundColor: COLORS.red }, SHADOW.glow(COLORS.red)]}>
-                          <Text style={s.pAvatarTxt}>{(bw.name ?? 'P').charAt(0).toUpperCase()}</Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={s.pName}>{bw.name}</Text>
-                          <Text style={s.pSub}>{bw.innings} innings bowled</Text>
-                        </View>
-                        <View style={[s.pHighlight, { backgroundColor: COLORS.red + '1a', borderColor: COLORS.red }]}>
-                          <View pointerEvents="none" style={[s.pHighlightTint, { backgroundColor: COLORS.red }]} />
-                          <Text style={[s.pHNum, { color: COLORS.red }]}>{bw.wickets ?? 0}</Text>
-                          <Text style={s.pHLbl}>WKTS</Text>
-                        </View>
-                      </View>
-                      <View style={s.statGrid}>
-                        <StatRow label="Overs"           value={(bw.overs ?? 0) + '.' + (bw.balls ?? 0)} index={0} />
-                        <StatRow label="Runs Conceded"   value={bw.runs ?? 0} index={1} />
-                        <StatRow label="Economy"         value={eco}    highlight={bolSort === 'eco'} index={2} />
-                        <StatRow label="Bowling SR"      value={bowlSR} highlight index={3} />
-                        <StatRow label="Average"         value={bowlAvg} highlight={bolSort === 'bowlAvg'} index={4} />
-                        <StatRow label="Wides"           value={bw.wides ?? 0} index={5} />
-                        <StatRow label="No Balls"        value={bw.noBalls ?? 0} index={6} />
-                        <StatRow label="Best Bowling"    value={bbf ? bbf.w + '/' + bbf.r : '-'} highlight index={7} />
-                      </View>
-                    </View>
-                  );
-                })}
+                <StatsTable
+                  cols={BOWL_COLS}
+                  rows={bowlingEntries.map(([id, bw, ecoN, bowlAvgN]: any) => ({ key: String(id), name: bw.name, bw, ecoN, bowlAvgN }))}
+                  sortKey={bolSort}
+                  onSort={(k) => setBolSort(k as SortKey)}
+                  onRowPress={(r) => setDetail({ title: r.name, lines: bowlLines(r) })}
+                />
               </>
             )}
           </View>
@@ -714,32 +682,10 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
             ) : (
               <>
                 <SectionHeader title="By Player" subtitle={fieldRows.length + ' player' + (fieldRows.length !== 1 ? 's' : '')} />
-                {(fieldRows as any[]).map((f: any, i: number) => {
-                  const total = (f.catches ?? 0) + (f.runOuts ?? 0) + (f.stumpings ?? 0);
-                  return (
-                    <View key={f.name ?? i} style={s.pCard}>
-                      <View style={s.cardEdge} pointerEvents="none" />
-                      <View style={s.pCardHead}>
-                        <View style={[s.pAvatar, { backgroundColor: COLORS.teal }, SHADOW.glow(COLORS.teal)]}>
-                          <Text style={s.pAvatarTxt}>{(f.name ?? 'F').charAt(0).toUpperCase()}</Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={s.pName}>{f.name}</Text>
-                        </View>
-                        <View style={[s.pHighlight, { backgroundColor: COLORS.teal + '1a', borderColor: COLORS.teal }]}>
-                          <View pointerEvents="none" style={[s.pHighlightTint, { backgroundColor: COLORS.teal }]} />
-                          <Text style={[s.pHNum, { color: COLORS.teal }]}>{total}</Text>
-                          <Text style={s.pHLbl}>TOTAL</Text>
-                        </View>
-                      </View>
-                      <View style={s.statGrid}>
-                        <StatRow label="Catches"   value={f.catches   ?? 0} highlight={f.catches   > 0} index={0} />
-                        <StatRow label="Run Outs"  value={f.runOuts   ?? 0} highlight={f.runOuts   > 0} index={1} />
-                        <StatRow label="Stumpings" value={f.stumpings ?? 0} highlight={f.stumpings > 0} index={2} />
-                      </View>
-                    </View>
-                  );
-                })}
+                <StatsTable
+                  cols={FIELD_COLS}
+                  rows={(fieldRows as any[]).map((f: any, i: number) => ({ ...f, key: f.name ?? String(i) }))}
+                />
               </>
             )}
             
@@ -752,6 +698,17 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
       <View style={s.adBar}>
         <AdBanner />
       </View>
+
+      <Modal visible={!!detail} transparent animationType="fade" onRequestClose={() => setDetail(null)}>
+        <TouchableOpacity style={s.detailOverlay} activeOpacity={1} onPress={() => setDetail(null)}>
+          <View style={s.detailSheet}>
+            <Text style={s.detailName}>{detail?.title}</Text>
+            {detail?.lines.map(([k, v]) => (
+              <View key={k} style={s.detailLine}><Text style={s.detailK}>{k}</Text><Text style={s.detailV}>{v}</Text></View>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <Modal visible={showRangeModal} transparent animationType="fade">
         <View style={s.dropdownOverlay}>
@@ -775,6 +732,12 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
+  detailOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: SPACING.lg },
+  detailSheet: { backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.lg },
+  detailName: { ...TYPE.title, color: COLORS.text, marginBottom: 6 },
+  detailLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: COLORS.borderSoft },
+  detailK: { ...TYPE.body, color: COLORS.textSecondary },
+  detailV: { ...TYPE.bodyStrong, color: COLORS.text },
   container: { flex: 1, backgroundColor: COLORS.background },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background, gap: 12 },
   loadingTxt: { ...TYPE.body, color: COLORS.textSecondary },
