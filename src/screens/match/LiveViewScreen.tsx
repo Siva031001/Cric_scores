@@ -13,6 +13,7 @@ import WormGraph from '../../components/WormGraph';
 import OverSummaryModal from '../../components/OverSummaryModal';
 import UmpireEventPopup, { UmpireEventKind } from '../../components/UmpireEventPopup';
 import { isLegacyWicket } from '../../engine/legacy';
+import { ballLabel } from '../../utils/ballLabel';
 
 const { width: SW } = Dimensions.get('window');
 
@@ -226,11 +227,11 @@ export default function LiveViewScreen({ navigation }: any) {
               <Text style={s.ballsLbl}>Last: </Text>
               {[...(inn.ballHistory ?? [])].slice(-8).map((b: any, i: number) => (
                 <View key={i} style={[s.ball,
-                  b.result === 'W' && s.bW,
+                  isLegacyWicket(b.result ?? '') && s.bW,
                   b.result === '4' && s.b4,
                   b.result === '6' && s.b6,
                   (b.result?.startsWith?.('WD') || b.result?.startsWith?.('NB')) && s.bExtra]}>
-                  <Text style={s.ballTxt}>{b.result?.length > 3 ? b.result.slice(0, 3) : b.result}</Text>
+                  <Text style={s.ballTxt}>{ballLabel(b.result)}</Text>
                 </View>
               ))}
             </View>

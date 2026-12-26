@@ -20,6 +20,7 @@ import Header from "../../components/Header";
 import AppIcon from '../../components/AppIcon';
 import OverSummaryModal from '../../components/OverSummaryModal';
 import { isLegacyWicket } from '../../engine/legacy';
+import { ballLabel } from '../../utils/ballLabel';
 import { useFocusEffect } from "@react-navigation/native";
 import ScorecardScreen from "./ScorecardScreen";
 import { getBallCommentary } from '../../utils/aiCommentary';
@@ -880,10 +881,10 @@ useEffect(() => {
                 <React.Fragment key={ov}>
                   {overMap[ov].map((b: any, i: number) => (
                     <View key={i} style={[s.ball,
-                      /^\d*W($|\()/.test(b.result ?? "") && s.bW, b.result === "4" && s.b4, b.result === "6" && s.b6,
+                      isLegacyWicket(b.result ?? "") && s.bW, b.result === "4" && s.b4, b.result === "6" && s.b6,
                       (b.result?.startsWith?.("WD") || b.result?.startsWith?.("NB")) && s.bExtra,
                       (b.result?.startsWith?.("B") && !b.result?.startsWith?.("NB")) && s.bBye]}>
-                      <Text style={s.ballTxt}>{(b.result ?? "").replace(/\(.*\)$/, "").slice(0, 3)}</Text>
+                      <Text style={s.ballTxt}>{ballLabel(b.result)}</Text>
                     </View>
                   ))}
                 </React.Fragment>

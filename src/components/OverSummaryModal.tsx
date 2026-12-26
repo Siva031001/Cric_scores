@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, Modal, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
 import { COLORS, RADIUS, SPACING } from "../constants/theme";
 import { isLegacyWicket } from "../engine/legacy";
+import { ballLabel } from "../utils/ballLabel";
 
 /**
  * One-line-per-over history, shared by the Scoring Screen (scorer) and the
@@ -68,7 +69,7 @@ export default function OverSummaryModal({
                         isLegacyWicket(b.result ?? "") && st.bW,
                         b.result === "4" && st.b4, b.result === "6" && st.b6,
                         (b.result?.startsWith?.("WD") || b.result?.startsWith?.("NB")) && st.bExtra]}>
-                        <Text style={st.ballTxt}>{(b.result ?? "").length > 3 ? b.result.slice(0, 3) : b.result}</Text>
+                        <Text style={st.ballTxt}>{ballLabel(b.result)}</Text>
                       </View>
                     ))}
                   </View>
