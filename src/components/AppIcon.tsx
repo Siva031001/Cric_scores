@@ -52,7 +52,15 @@ const EMOJI_TO_ICON: Record<string, string> = {
   "←": "arrow-left",
   "🎥": "video",
   "🏊": "pool",
-  "✉️": "email"
+  "✉️": "email",
+  "📰": "newspaper",
+  "💬": "chat",
+  "📺": "television-play",
+  "💎": "diamond-stone",
+  "🧾": "receipt",
+  "🔎": "magnify",
+  "👕": "tshirt-crew",
+  "©️": "account-star"
 };
 
 export default function AppIcon({

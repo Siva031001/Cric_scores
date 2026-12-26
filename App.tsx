@@ -50,6 +50,7 @@ import ThemeSelectorScreen from "./src/screens/match/ThemeSelectorScreen";
 import CameraModeScreen from "./src/screens/match/CameraModeScreen";
 import TournamentInvitePreviewScreen from "./src/screens/tournament/TournamentInvitePreviewScreen";
 import CaptainSquadScreen from "./src/screens/tournament/CaptainSquadScreen";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 
 
@@ -192,63 +193,67 @@ export default function App() {
   if (loading) return <SplashScreen />;
 
   return (
-    <NavigationContainer ref={navigationRef}>
-      <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName={user ? "Home" : "Login"}>
-        {/* -- Auth -- */}
-        <Stack.Screen name="Login"            component={LoginScreen} />
-        <Stack.Screen name="ForgotPassword"   component={ForgotPasswordScreen} />
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <NavigationContainer ref={navigationRef}>
+        <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName={user ? "Home" : "Login"}>
+          {/* -- Auth -- */}
+          <Stack.Screen name="Login"            component={LoginScreen} />
+          <Stack.Screen name="ForgotPassword"   component={ForgotPasswordScreen} />
 
-        {/* -- Home -- */}
-        <Stack.Screen name="Home"             component={HomeScreen} />
+          {/* -- Home -- */}
+          <Stack.Screen name="Home"             component={HomeScreen} />
 
-        {/* -- Match flow -- */}
-        <Stack.Screen name="NewMatch"         component={NewMatchScreen} />
-        <Stack.Screen name="PlayerSetup"      component={PlayerSetupScreen} />
-        <Stack.Screen name="BattingSetup"     component={BattingSetupScreen} />
-        <Stack.Screen name="Scoring"          component={ScoringScreen} />
-        <Stack.Screen name="Scorecard"        component={ScorecardScreen} />
-        <Stack.Screen name="History"          component={HistoryScreen} />
-        <Stack.Screen name="LiveView"         component={LiveViewScreen} />
-        <Stack.Screen name="LiveStream"       component={LiveStreamScreen} />
-        <Stack.Screen name="MyLiveStreams"    component={MyLiveStreamsScreen} />
-        <Stack.Screen name="PricingPlans"     component={PricingPlansScreen} />
-        <Stack.Screen name="MyPurchases"      component={MyPurchasesScreen} />
-        <Stack.Screen name="StreamingDashboard" component={StreamingDashboardScreen} />
-        <Stack.Screen name="ThemeSelector" component={ThemeSelectorScreen} />
-        <Stack.Screen name="CameraMode"    component={CameraModeScreen} />
-        <Stack.Screen name="PublicMatch"      component={PublicMatchScreen} />
+          {/* -- Match flow -- */}
+          <Stack.Screen name="NewMatch"         component={NewMatchScreen} />
+          <Stack.Screen name="PlayerSetup"      component={PlayerSetupScreen} />
+          <Stack.Screen name="BattingSetup"     component={BattingSetupScreen} />
+          <Stack.Screen name="Scoring"          component={ScoringScreen} />
+          <Stack.Screen name="Scorecard"        component={ScorecardScreen} />
+          <Stack.Screen name="History"          component={HistoryScreen} />
+          <Stack.Screen name="LiveView"         component={LiveViewScreen} />
+          <Stack.Screen name="LiveStream"       component={LiveStreamScreen} />
+          <Stack.Screen name="MyLiveStreams"    component={MyLiveStreamsScreen} />
+          <Stack.Screen name="PricingPlans"     component={PricingPlansScreen} />
+          <Stack.Screen name="MyPurchases"      component={MyPurchasesScreen} />
+          <Stack.Screen name="StreamingDashboard" component={StreamingDashboardScreen} />
+          <Stack.Screen name="ThemeSelector" component={ThemeSelectorScreen} />
+          <Stack.Screen name="CameraMode"    component={CameraModeScreen} />
+          <Stack.Screen name="PublicMatch"      component={PublicMatchScreen} />
       
 
-        {/* -- Stats -- */}
-        <Stack.Screen name="MyMatches"        component={MyMatchesScreen} />
-        <Stack.Screen name="MatchHistoryDetail" component={MatchHistoryDetailScreen} />
+          {/* -- Stats -- */}
+          <Stack.Screen name="MyMatches"        component={MyMatchesScreen} />
+          <Stack.Screen name="MatchHistoryDetail" component={MatchHistoryDetailScreen} />
 
-        {/* -- Teams -- */}
-        <Stack.Screen name="CreateTeam"       component={CreateTeamScreen} />
-        <Stack.Screen name="MyTeams"          component={MyTeamsScreen} />
-        <Stack.Screen name="TeamDetail"       component={TeamDetailScreen} />
-        <Stack.Screen name="TeamPlayers"      component={TeamPlayersScreen} />
-        <Stack.Screen name="PlayerStats"      component={PlayerStatsScreen} />
+          {/* -- Teams -- */}
+          <Stack.Screen name="CreateTeam"       component={CreateTeamScreen} />
+          <Stack.Screen name="MyTeams"          component={MyTeamsScreen} />
+          <Stack.Screen name="TeamDetail"       component={TeamDetailScreen} />
+          <Stack.Screen name="TeamPlayers"      component={TeamPlayersScreen} />
+          <Stack.Screen name="PlayerStats"      component={PlayerStatsScreen} />
 
-        {/* -- Settings / Profile -- */}
-        <Stack.Screen name="Profile"          component={ProfileScreen} />
-        <Stack.Screen name="ProfileEdit"      component={ProfileEditScreen} />
-        <Stack.Screen name="Settings"         component={SettingsScreen} />
-        <Stack.Screen name="DeleteAccount"    component={DeleteAccountScreen} />
-        <Stack.Screen name="NewsFeedManage"   component={NewsFeedManageScreen} />
-        <Stack.Screen name="TickerStudio"     component={TickerStudioScreen} />
-        <Stack.Screen name="MatchHighlights"  component={MatchHighlightsScreen} />
+          {/* -- Settings / Profile -- */}
+          <Stack.Screen name="Profile"          component={ProfileScreen} />
+          <Stack.Screen name="ProfileEdit"      component={ProfileEditScreen} />
+          <Stack.Screen name="Settings"         component={SettingsScreen} />
+          <Stack.Screen name="DeleteAccount"    component={DeleteAccountScreen} />
+          <Stack.Screen name="NewsFeedManage"   component={NewsFeedManageScreen} />
+          <Stack.Screen name="TickerStudio"     component={TickerStudioScreen} />
+          <Stack.Screen name="MatchHighlights"  component={MatchHighlightsScreen} />
 
-        {/* -- Tournament -- */}
-        <Stack.Screen name="MyTournament"     component={MyTournamentScreen} />
-        <Stack.Screen name="TournamentDetail" component={TournamentDetailScreen} />
-        <Stack.Screen name="CreateTournament" component={CreateTournamentScreen} />
-        <Stack.Screen name="TournamentLeaderboard" component={TournamentLeaderboardScreen} />
-        <Stack.Screen name="JoinAsCaptain" component={JoinAsCaptainScreen} />
-        <Stack.Screen name="TournamentInvitePreview" component={TournamentInvitePreviewScreen} />
-        <Stack.Screen name="CaptainSquad" component={CaptainSquadScreen} />
-      </Stack.Navigator>
-    </NavigationContainer>
+          {/* -- Tournament -- */}
+          <Stack.Screen name="MyTournament"     component={MyTournamentScreen} />
+          <Stack.Screen name="TournamentDetail" component={TournamentDetailScreen} />
+          <Stack.Screen name="CreateTournament" component={CreateTournamentScreen} />
+          <Stack.Screen name="TournamentLeaderboard" component={TournamentLeaderboardScreen} />
+          <Stack.Screen name="JoinAsCaptain" component={JoinAsCaptainScreen} />
+          <Stack.Screen name="TournamentInvitePreview" component={TournamentInvitePreviewScreen} />
+          <Stack.Screen name="CaptainSquad" component={CaptainSquadScreen} />
+        </Stack.Navigator>
+      </NavigationContainer>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 

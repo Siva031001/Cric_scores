@@ -8,6 +8,7 @@ apply plugin: "com.facebook.react"
  * By default you don't need to apply any configuration, just uncomment the lines you need.
  */
 react {
+    autolinkLibrariesWithApp()
     /* Folders */
     //   The root of your project, i.e. where "package.json" lives. Default is '..'
     // root = file("../")
@@ -68,7 +69,14 @@ def enableProguardInReleaseBuilds = false
  * give correct results when using with locales other than en-US. Note that
  * this variant is about 6MiB larger per architecture than default.
  */
-def jscFlavor = 'org.webkit:android-jsc:+'
+def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
+
+// A Play Store bundle must never be signed with the debug key by mistake.
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name == 'bundleRelease' } && !project.hasProperty('CRICSCORES_UPLOAD_STORE_FILE')) {
+        throw new GradleException('bundleRelease needs the upload key. Set CRICSCORES_UPLOAD_* in ~/.gradle/gradle.properties.')
+    }
+}
 
 android {
     ndkVersion rootProject.ext.ndkVersion
@@ -90,15 +98,25 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Play Store upload key. The file and passwords stay OUT of git: set the four
+        // CRICSCORES_UPLOAD_* values in ~/.gradle/gradle.properties.
+        if (project.hasProperty('CRICSCORES_UPLOAD_STORE_FILE')) {
+            upload {
+                storeFile file(CRICSCORES_UPLOAD_STORE_FILE)
+                storePassword CRICSCORES_UPLOAD_STORE_PASSWORD
+                keyAlias CRICSCORES_UPLOAD_KEY_ALIAS
+                keyPassword CRICSCORES_UPLOAD_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Uses the upload key when it is configured. Otherwise the debug key, which is fine
+            // for installing on your own phone but is rejected by the Play Store.
+            signingConfig signingConfigs.findByName('upload') ?: signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
@@ -108,7 +126,6 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
-    implementation("com.facebook.react:flipper-integration")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
@@ -117,11 +134,8 @@ dependencies {
     }
 }
 
-apply from: "../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"
-applyNativeModulesAppBuildGradle(project)
 
 
 
 apply plugin: "com.google.gms.google-services"
 
-configurations.all { resolutionStrategy { force 'androidx.core:core:1.13.1' force 'androidx.core:core-ktx:1.13.1' force 'androidx.transition:transition:1.5.0' force 'androidx.transition:transition-ktx:1.5.0' } }

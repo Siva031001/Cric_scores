@@ -22,7 +22,7 @@ const BAT_COLS: Col[] = [
 const BOWL_COLS: Col[] = [
   { label: 'Inn', w: 34, get: (r: BowlRow) => String(r.innings) },
   { label: 'Ov', w: 42, get: (r: BowlRow) => oversText(r.legalBalls) },
-  { label: 'Wkts', w: 44, sort: 'wickets', get: (r: BowlRow) => String(r.wickets) },
+  { label: 'Wkts', w: 54, sort: 'wickets', get: (r: BowlRow) => String(r.wickets) },
   { label: 'Econ', w: 46, sort: 'economy', get: (r: BowlRow) => fmt(r.economy) },
   { label: 'Avg', w: 46, sort: 'average', get: (r: BowlRow) => fmt(r.average) },
   { label: 'Best', w: 44, get: (r: BowlRow) => (r.bestR === null ? '-' : `${r.bestW}/${r.bestR}`) },

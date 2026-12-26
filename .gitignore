@@ -74,7 +74,7 @@ yarn-error.log
 
 # Shared folders
 share_files/
-CricketScorer/
+/CricketScorer/
 # Firebase Admin SDK private key
 server/serviceAccountKey.json
 admin/dist/

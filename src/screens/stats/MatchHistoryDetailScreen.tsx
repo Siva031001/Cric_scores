@@ -38,7 +38,7 @@ const BAT_COLS: StatsCol[] = [
 const BOWL_COLS: StatsCol[] = [
   { label: 'Inn', w: 34, get: (r: any) => String(r.bw.innings) },
   { label: 'Ov', w: 42, get: (r: any) => `${r.bw.overs ?? 0}.${r.bw.balls ?? 0}` },
-  { label: 'Wkts', w: 44, sort: 'wickets', get: (r: any) => String(r.bw.wickets ?? 0) },
+  { label: 'Wkts', w: 54, sort: 'wickets', get: (r: any) => String(r.bw.wickets ?? 0) },
   { label: 'Econ', w: 46, sort: 'eco', get: (r: any) => (r.ecoN < 999 ? r.ecoN.toFixed(2) : '0.00') },
   { label: 'Avg', w: 46, sort: 'bowlAvg', get: (r: any) => (r.bowlAvgN < 999 ? r.bowlAvgN.toFixed(1) : '-') },
   { label: 'Best', w: 44, get: (r: any) => bestFigures(r.bw) },
@@ -610,6 +610,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
             ) : (
               <>
                 <SectionHeader title="Batting Stats" subtitle={Object.keys(batMap).length + ' player' + (Object.keys(batMap).length !== 1 ? 's' : '')} />
+                <View style={s.tableWrap}>
                 <StatsTable
                   cols={BAT_COLS}
                   rows={battingEntries.map(([id, bs, avgN, srN]: any) => ({ key: String(id), name: bs.name, bs, avgN, srN }))}
@@ -617,6 +618,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
                   onSort={(k) => setBatSort(k as SortKey)}
                   onRowPress={(r) => setDetail({ title: r.name, lines: batLines(r) })}
                 />
+                </View>
               </>
             )}
           </View>
@@ -635,6 +637,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
             ) : (
               <>
                 <SectionHeader title="Bowling Stats" subtitle={Object.keys(bolMap).length + ' player' + (Object.keys(bolMap).length !== 1 ? 's' : '')} />
+                <View style={s.tableWrap}>
                 <StatsTable
                   cols={BOWL_COLS}
                   rows={bowlingEntries.map(([id, bw, ecoN, bowlAvgN]: any) => ({ key: String(id), name: bw.name, bw, ecoN, bowlAvgN }))}
@@ -642,6 +645,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
                   onSort={(k) => setBolSort(k as SortKey)}
                   onRowPress={(r) => setDetail({ title: r.name, lines: bowlLines(r) })}
                 />
+                </View>
               </>
             )}
           </View>
@@ -682,10 +686,12 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
             ) : (
               <>
                 <SectionHeader title="By Player" subtitle={fieldRows.length + ' player' + (fieldRows.length !== 1 ? 's' : '')} />
+                <View style={s.tableWrap}>
                 <StatsTable
                   cols={FIELD_COLS}
                   rows={(fieldRows as any[]).map((f: any, i: number) => ({ ...f, key: f.name ?? String(i) }))}
                 />
+                </View>
               </>
             )}
             
@@ -732,6 +738,7 @@ export default function MatchHistoryDetailScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
+  tableWrap: { marginHorizontal: SPACING.lg },
   detailOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: SPACING.lg },
   detailSheet: { backgroundColor: COLORS.card, borderRadius: RADIUS.lg, padding: SPACING.lg },
   detailName: { ...TYPE.title, color: COLORS.text, marginBottom: 6 },

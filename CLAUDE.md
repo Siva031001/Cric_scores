@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Cric Scores: a React Native 0.73 (TypeScript) cricket-scoring Android app, package `com.cricketscorer`, Firebase project `crik-runs`. The README is the default React Native template and has nothing project-specific.
+Cric Scores: a React Native 0.81 (TypeScript) cricket-scoring Android app, package `com.cricketscorer`, Firebase project `crik-runs`. The README is the default React Native template and has nothing project-specific.
 
 ## Commands
 
@@ -54,7 +54,7 @@ Cric Scores: a React Native 0.73 (TypeScript) cricket-scoring Android app, packa
 - All interstitials go through `showInterstitial(placement)` in `AdService.ts`, which applies the guards in `guards.ts` (minimum gap between ads, and so on).
 - `AdPlaceholder.tsx` renders a real banner only when ads are enabled. `AdInterstitial.tsx` is a legacy no-op.
 - The AdMob App ID is read from `app.json` (`react-native-google-mobile-ads.android_app_id`), not from the manifest.
-- The manifest declares `AD_SERVICES_CONFIG` with `tools:replace` because Firebase Analytics and AdMob both set it. Keep that when editing the manifest.
+- Do not add an `AD_SERVICES_CONFIG` property to the manifest. The ad library no longer ships `gma_ad_services_config`, so pointing at it breaks the build.
 - Use the AdMob test unit IDs in `__DEV__`.
 
 **Captain squad and tournaments.** Pure rules are in `src/utils/captainSquad.ts` and Firebase calls in `captainSquadApi.ts`. Pure helpers are kept apart from API code so they can be unit tested, and the same pattern is used for `tournamentStats.ts`, `newsWindow.ts` and `liveStreamBuckets.ts`.
