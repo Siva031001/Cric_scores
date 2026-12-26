@@ -109,7 +109,7 @@ export default function LiveViewScreen({ navigation }: any) {
           <View style={s.joinBadge}><Text style={s.joinBadgeTxt}>LIVE</Text></View>
           <Text style={s.joinTitle}>Watch Live Match</Text>
           <Text style={s.joinSub}>Enter the Match ID shared by the scorer</Text>
-          <TextInput style={s.joinInput} placeholder="Match ID  (e.g. AB1234)" placeholderTextColor={COLORS.textMuted}
+          <TextInput style={s.joinInput} placeholder="AB1234" placeholderTextColor={COLORS.textMuted}
             value={matchId} onChangeText={setMatchId} autoCapitalize="characters" maxLength={8} />
           <TouchableOpacity style={s.joinBtn} onPress={joinMatch}>
             <Text style={s.joinBtnTxt}>Join Match</Text>

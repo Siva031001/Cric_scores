@@ -23,6 +23,11 @@ const DEMO = '__demo__';
 // Live Score Ticker Studio: pick a match -> pick a template -> customise ->
 // preview -> generate ONE permanent link and paste it into OBS / vMix / etc.
 // Only the match's scorer can open this (checked here and by database rules).
+// The overlay is drawn for a 1920px-wide video frame. Without this the small
+// preview box shows only a magnified corner of it.
+const FIT_OVERLAY_CANVAS =
+  "var m=document.querySelector('meta[name=viewport]');if(m)m.setAttribute('content','width=1920');true;";
+
 export default function TickerStudioScreen({ navigation, route }: any) {
   // Preview = sample data, no real match, no production link. Free for everyone.
   const [matchId, setMatchId] = useState<string | null>(route?.params?.previewOnly ? DEMO : (route?.params?.matchId ?? null));
@@ -216,7 +221,7 @@ export default function TickerStudioScreen({ navigation, route }: any) {
           <View style={s.checker} />
           {previewUrl ? (
             <WebView key={previewKey} source={{ uri: previewUrl }} style={s.web} backgroundColor="transparent" originWhitelist={['https://*']} javaScriptEnabled
-              onError={() => {}} scrollEnabled={false} />
+              onError={() => {}} scrollEnabled={false} injectedJavaScript={FIT_OVERLAY_CANVAS} />
           ) : null}
         </View>
         <View style={s.wrapRow}>{VIEWS.map((v) => chip(v.label, previewView === v.id, () => setPreviewView(v.id), v.id))}</View>

@@ -137,13 +137,13 @@ export default function CreateTournamentScreen({ navigation }: any) {
               <DateField format="DMY" value={endDate} onChange={setEndDate} placeholder="Select date" min={startDate || undefined} />
             </View>
           </View>
-          <Text style={styles.dateHint}>These dates set whether the tournament shows as Upcoming, Live or Completed on the home screen.</Text>
+          <Text style={[styles.dateHint, styles.dateHintBelowDates]}>These dates set whether the tournament shows as Upcoming, Live or Completed on the home screen.</Text>
           <Text style={styles.label}>Ball Type</Text>
           <View style={styles.chipRow}>
             {BALL_TYPES.map(b => (
               <TouchableOpacity key={b} style={[styles.chip, ballType === b && styles.chipActiveTeal]} onPress={() => setBallType(b)}>
                 <Text style={[styles.chipText, ballType === b && styles.chipTextActive]}>
-                  {b === 'Leather Ball' ? 'Red Ball - ' : b === 'Turf' ? 'Turf - ' : 'Tennis Ball - '}{b}
+                  {b === 'Leather Ball' ? 'Red Ball - Leather Ball' : b}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -195,6 +195,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: COLORS.border,
   },
   dateRow: { flexDirection: 'row', gap: 12 },
+  dateHintBelowDates: { marginTop: 0 },
   dateHint: { ...TYPE.caption, fontSize: 11, color: COLORS.textMuted, marginTop: -SPACING.sm, marginBottom: SPACING.md, lineHeight: 16 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: SPACING.md },
   chip: {

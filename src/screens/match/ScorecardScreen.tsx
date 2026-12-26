@@ -144,7 +144,7 @@ const goBackSafe = () => {
 
   // ── #1 #2 #5 Batting table — statKey lookup + "Yet to Bat" rows ──────────
   const formatDismissal = (bs: any, bowlingPlayers: any[]) => {
-    if (!bs.isOut) return "not out";
+    if (!bs.isOut) return bs.retired === "RETIRED_HURT" ? "retired hurt" : "not out";
     const bowler = bowlingPlayers?.find((p: any) => p.id === bs.bowlerId);
     const bowlerName = bowler ? nameFor(bowler) : null;
     const fielder = bs.fielderName && bs.fielderName !== "Skip" ? bs.fielderName : null;
@@ -169,7 +169,7 @@ const goBackSafe = () => {
 
     (players ?? []).forEach((p: any) => {
       const bs = stats?.[statKey(p.id)];
-      if (bs && (bs.balls > 0 || bs.isOut)) {
+      if (bs && (bs.balls > 0 || bs.isOut || bs.retired)) {
         battedOrIn.push({ p, bs });
       } else if (
         currentInn &&
@@ -617,11 +617,11 @@ const goBackSafe = () => {
           <View style={s.momModal}>
             <Text style={s.momModalTitle}>🤖 Generate AI Summary</Text>
             <Text style={s.momModalBody}>
-              AI Generation uses premium resources. Please watch a short advertisement to continue.
+              AI Generation uses premium resources. It can take a few seconds.
             </Text>
             <AdBanner />
             <TouchableOpacity style={[s.momConfirmBtn, { marginTop: 16 }]} onPress={() => { setShowAIConfirm(false); setShowAIRewarded(true); }}>
-              <Text style={s.momConfirmTxt}>Watch Ad & Continue</Text>
+              <Text style={s.momConfirmTxt}>Continue</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.momSkipBtn} onPress={() => setShowAIConfirm(false)}>
               <Text style={s.momSkipTxt}>Cancel</Text>
@@ -636,7 +636,8 @@ const goBackSafe = () => {
           setShowAIRewarded(false);
           setGeneratingAI(true);
           try {
-            await generateMatchSummary(matchId, match);
+            const summary = await generateMatchSummary(matchId, match);
+            if (!summary) Alert.alert("AI Summary", "Could not generate the summary. Please try again later.");
           } catch (e: any) {
             Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error"));
           } finally {
@@ -649,24 +650,6 @@ const goBackSafe = () => {
         }}
       />
 
-      <AdRewardedGate
-        visible={showAIRewarded}
-        onComplete={async () => {
-          setShowAIRewarded(false);
-          setGeneratingAI(true);
-          try {
-            await generateMatchSummary(matchId, match);
-          } catch (e: any) {
-            Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error"));
-          } finally {
-            setGeneratingAI(false);
-          }
-        }}
-        onSkip={() => {
-          setShowAIRewarded(false);
-          Alert.alert("Ad Skipped", "Please watch the complete advertisement to use AI Generation.");
-        }}
-      />
     <AdInterstitial visible={showMatchCompleteInterstitial} onDismiss={() => setShowMatchCompleteInterstitial(false)} />
       <AdInterstitial visible={showShareInterstitial} onDismiss={() => setShowShareInterstitial(false)} />
     </>

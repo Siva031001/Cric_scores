@@ -6,7 +6,7 @@
 // motivated the work — scoring 5 used to silently record nothing.
 // ─────────────────────────────────────────────────────────────
 
-import { deriveEvent, ScoringAction, __resetDeriveCounter, MAX_RUNS_PER_DELIVERY } from '../derive';
+import { deriveEvent, ScoringAction, __resetDeriveCounter, MAX_RUNS_PER_DELIVERY, assertReadyForDelivery } from '../derive';
 import { reduceInnings, statKey } from '../reduce';
 import { undoLast } from '../history';
 import { resolveRules } from '../profiles';
@@ -556,5 +556,21 @@ describe('wicket on an illegal delivery (wide / no-ball)', () => {
         s, rules, { inningsKey: 'innings1', seq: 0, timestamp: 0 }
       )
     ).toThrow(/cannot be recorded on a no-ball/);
+  });
+});
+
+describe('live scoring waits for the next batter and bowler', () => {
+  const dot: ScoringAction = { type: 'RUNS', runs: 0 };
+
+  it('refuses a ball while a crease is empty', () => {
+    const { state } = play([{ type: 'WICKET', dismissal: 'BOWLED' }]);
+    expect(() => assertReadyForDelivery(dot, state)).toThrow(/next batter/);
+    expect(() => assertReadyForDelivery({ type: 'NEW_BATSMAN', playerId: 2 }, state)).not.toThrow();
+  });
+
+  it('refuses a ball after an over until a bowler is chosen', () => {
+    const { state } = play([dot, dot, dot, dot, dot, dot]);
+    expect(() => assertReadyForDelivery(dot, state)).toThrow(/bowler/);
+    expect(() => assertReadyForDelivery({ type: 'BOWLER_CHANGE', bowlerId: 21 }, state)).not.toThrow();
   });
 });

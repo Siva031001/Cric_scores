@@ -30,6 +30,7 @@ import {
   Interruption,
   StoppageReason,
   deriveEvent,
+  assertReadyForDelivery,
   appendEvent,
   undoLast,
   editEvent,
@@ -286,6 +287,8 @@ export const applyScoringAction = async (
   const key = activeInningsKey(m);
   const state = activeInningsState(m);
   const inningsEvents = eventsForInnings(m.events, key);
+
+  assertReadyForDelivery(action, state);
 
   // Eligibility checks that depend on replacements.
   if (action.type === 'NEW_BATSMAN') assertCanBat(action.playerId, m.replacements);
@@ -591,7 +594,8 @@ export const suspendMatchForStoppage = async (
 
 export const resumeSuspendedMatch = async (matchId: string): Promise<void> => {
   const m = await readEngineMatch(matchId);
-  const status = resumeMatch(m.status);
+  // Matches paused by older builds only had the legacy `status` string set.
+  const status = m.status === 'SUSPENDED' ? resumeMatch(m.status) : m.status;
   await matchRef(matchId).update({ matchStatus: status, status: 'live', statusReason: null });
 };
 

@@ -80,17 +80,19 @@ export default function NewMatchScreen({ route, navigation }: any) {
     finally { slot === 1 ? setSearching1(false) : setSearching2(false); }
   };
 
-  const handleStart = () => {
+  const handleStart = async () => {
     if (!team1Name.trim() || !team2Name.trim()) {
       Alert.alert('Error', 'Please enter both team names');
       return;
     }
+    // Closing the keyboard does not fire onEndEditing, so the lookup may not
+    // have run yet. searchTeam shows the result or offers to create the team.
     if (!team1Data) {
-      Alert.alert('Error', `Search or create team "${team1Name}" first`);
+      await searchTeam(team1Name, 1);
       return;
     }
     if (!team2Data) {
-      Alert.alert('Error', `Search or create team "${team2Name}" first`);
+      await searchTeam(team2Name, 2);
       return;
     }
     if (team1Data.id === team2Data.id) {

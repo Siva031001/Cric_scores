@@ -7,6 +7,7 @@ import { Tournament, TournamentTeam, Team } from "../../types/cricket";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Header from "../../components/Header";
 import DateField from "../../components/DateField";
+import { tournamentPlayersPerSide } from "../../utils/playersPerSide";
 import AppIcon from "../../components/AppIcon";
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import TournamentBanner from "../../components/TournamentBanner";
@@ -20,6 +21,13 @@ const STAGE_ORDER_DISPLAY = ['Round of 16', 'Quarter Final', 'Semi Final', 'Thir
 // read from or written to any team data, so it cannot affect identity,
 // order, or any team lookup elsewhere in the file.
 const TEAM_ACCENTS = [COLORS.primary, COLORS.blue, COLORS.orange, COLORS.teal, COLORS.purple, COLORS.live];
+const TEAM_STATUS_LABELS: Record<string, string> = {
+  locked: "Locked",
+  complete: "Complete",
+  playersAdded: "Players added",
+  pending: "Pending",
+};
+
 export default function TournamentDetailScreen({ route, navigation }: any) {
   const { tournamentId, viewOnly } = route.params;
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -265,7 +273,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
 
   const startMatchFlow = (match: any, team1Players: any[], team2Players: any[]) => {
     const overs = tournament?.format?.replace(" Overs", "") ?? "20";
-    navigation.navigate("PlayerSetup", { team1: match.team1, team2: match.team2, overs, venue: match.venue !== "TBD" ? match.venue : tournament?.venue ?? "", ballType: tournament?.ballType, team1Players, team2Players, tournamentId, tournamentMatchId: match.id });
+    navigation.navigate("PlayerSetup", { team1: match.team1, team2: match.team2, overs, venue: match.venue !== "TBD" ? match.venue : tournament?.venue ?? "", ballType: tournament?.ballType, team1Players, team2Players, tournamentId, tournamentMatchId: match.id, playersPerSide: tournamentPlayersPerSide(tournament?.ballType, team1Players.length, team2Players.length) });
   };
 
   if (!tournament) return <View style={styles.center}><ActivityIndicator size="large" color={COLORS.primary} /></View>;
@@ -596,7 +604,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
           </Text>
         )}
         <Text style={{ color: COLORS.textMuted, fontSize: 11, marginTop: 2 }}>
-          {getTeamProgressLabel(team)} · Status: {getTeamRegistrationStatus(tournament, team)}
+          {tournament.ballType === "Turf" ? `${(team.players ?? []).length} players` : getTeamProgressLabel(team)} · {TEAM_STATUS_LABELS[getTeamRegistrationStatus(tournament, team)]}
         </Text>
       </TouchableOpacity>
       {canManage && invite && invite.status === 'submitted' && (
@@ -1166,7 +1174,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                   Invite "{inviteTeamName}"'s captain via WhatsApp. They'll tap the link to join and add their players.
                 </Text>
                 <TouchableOpacity
-                  style={[styles.modalAddBtn, { backgroundColor: COLORS.success, marginBottom: 10 }]}
+                  style={[styles.modalAddBtn, styles.modalStackedBtn, { backgroundColor: COLORS.success, marginBottom: 10 }]}
                   onPress={async () => {
                     const { Linking } = require('react-native');
                     const msg = `You've been invited to join "${inviteTeamName}" for the tournament "${tournament.name}"!\n\nOpen CricketScorer app → Join as Captain → Enter code: ${generatedInviteCode}`;
@@ -1185,7 +1193,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                 >
                   <Text style={styles.modalAddText}>📤 Share via WhatsApp</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowInviteModal(false)}>
+                <TouchableOpacity style={[styles.modalCancelBtn, styles.modalStackedBtn]} onPress={() => setShowInviteModal(false)}>
                   <Text style={styles.modalCancelText}>Close</Text>
                 </TouchableOpacity>
               </>
@@ -1269,7 +1277,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.modalAddBtn, { backgroundColor: COLORS.red }]} onPress={() => { setShowDeleteConfirm(false); setShowDeleteRewarded(true); }}>
-                <Text style={styles.modalAddText}>Watch Ad & Delete</Text>
+                <Text style={styles.modalAddText}>Delete</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1611,6 +1619,7 @@ const styles = StyleSheet.create({
   modalCancelText: { ...TYPE.button, fontSize: 14, color: COLORS.text },
   modalAddBtn: { flex: 1, backgroundColor: COLORS.primary, paddingVertical: 14, borderRadius: RADIUS.md, alignItems: "center" },
   modalAddText: { ...TYPE.button, fontSize: 14, color: COLORS.onPrimary },
+  modalStackedBtn: { flex: 0 },
   modalCloseBtn: { backgroundColor: COLORS.card2, paddingVertical: 14, borderRadius: RADIUS.md, alignItems: "center", marginTop: SPACING.sm, borderWidth: 1, borderColor: COLORS.border },
   modalCloseBtnText: { ...TYPE.button, fontSize: 14, color: COLORS.text },
   teamSelectRow: { flexDirection: "row", alignItems: "center", backgroundColor: COLORS.card2, padding: 14, borderRadius: RADIUS.md, marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border, gap: 12 },

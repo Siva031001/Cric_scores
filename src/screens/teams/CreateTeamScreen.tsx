@@ -353,7 +353,7 @@ Alert.alert(
         navigation.navigate('TournamentDetail', { tournamentId: tournamentIdParam });
       } else if (fromNewMatch) {
         navigation.navigate('NewMatch', {
-          savedTeam: { name: formattedTeamName, players: finalPlayers, logo: uploadedLogo },
+          savedTeam: { id: teamId, name: formattedTeamName, players: finalPlayers, logo: uploadedLogo },
           teamSlot
         });
       } else {

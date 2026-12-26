@@ -41,6 +41,7 @@ import {
   undoLastAction,
   concludeMatchWithoutResult,
   suspendMatchForStoppage,
+  resumeSuspendedMatch,
   startSuperOver,
   startSuperOverInnings,
 } from '../../utils/matchEngine';
@@ -622,15 +623,19 @@ useEffect(() => {
     setSaving(true);
     try {
       await undoLastAction(matchId);
-      // Any pending prompt is stale once the event log changes. The engine's
-      // awaitingBatsmanSlot / awaitingBowler now drive these.
-      setPendingWicket(false);
-      setShowNewBowler(false);
       openerSelectionDoneRef.current = false;
     } catch (e: any) {
       Alert.alert(e?.code ? "Cannot undo" : "Error", e?.message ?? "Could not undo");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleResume = async () => {
+    try {
+      await resumeSuspendedMatch(matchId);
+    } catch (e: any) {
+      Alert.alert("Error", e?.message ?? "Could not resume the match");
     }
   };
 
@@ -643,8 +648,11 @@ useEffect(() => {
   const handleEndMatch = async (reason: string) => {
     setShowEndMatch(false);
     if (reason === "Pause Match") {
-      await updateMatch(matchId, { status: "paused" });
-      Alert.alert("Match Paused", "Match has been paused. You can resume from Home screen.");
+      try {
+        await suspendMatchForStoppage(matchId, "Other");
+      } catch (e: any) {
+        Alert.alert("Error", e?.message ?? "Could not pause the match");
+      }
       return;
     }
     // Routed through the engine (not a raw status write) so an abandoned
@@ -853,9 +861,9 @@ useEffect(() => {
           </TouchableOpacity>
         </View>
 
-        {(inn?.ballHistory?.length ?? 0) > 0 && (() => {
+        {(() => {
           const realBalls = (inn.ballHistory ?? []).filter((b: any) => b.type !== "NEW_BATSMAN" && b.over !== undefined);
-          if (realBalls.length === 0) return null;
+          if (realBalls.length === 0) return <View style={s.ballsRow} />;
           const overMap: any = {};
           realBalls.forEach((b: any) => {
             const k = b.over ?? 0;
@@ -872,10 +880,10 @@ useEffect(() => {
                 <React.Fragment key={ov}>
                   {overMap[ov].map((b: any, i: number) => (
                     <View key={i} style={[s.ball,
-                      b.result === "W" && s.bW, b.result === "4" && s.b4, b.result === "6" && s.b6,
+                      /^\d*W($|\()/.test(b.result ?? "") && s.bW, b.result === "4" && s.b4, b.result === "6" && s.b6,
                       (b.result?.startsWith?.("WD") || b.result?.startsWith?.("NB")) && s.bExtra,
                       (b.result?.startsWith?.("B") && !b.result?.startsWith?.("NB")) && s.bBye]}>
-                      <Text style={s.ballTxt}>{b.result?.length > 3 ? b.result.slice(0,3) : b.result}</Text>
+                      <Text style={s.ballTxt}>{(b.result ?? "").replace(/\(.*\)$/, "").slice(0, 3)}</Text>
                     </View>
                   ))}
                 </React.Fragment>
@@ -916,27 +924,6 @@ useEffect(() => {
         </View>
       )}
 
-      {/* Retired hurt batters can resume only when a crease is empty. The choice is
-          offered in the next-batter prompt, so an active batter is never replaced. */}
-      {waitingRetiredHurt.length > 0 && !inn?.awaitingBatsmanSlot && (
-        <View style={s.modeBanner}>
-          <Text style={s.modeTxt}>
-            Can resume after the next wicket or retirement: {waitingRetiredHurt.map((r: any) => getName(batP, r.playerId)).join(", ")}
-          </Text>
-        </View>
-      )}
-
-      {byeMode && byeBanner}
-
-      {/* Free hit comes from the engine's persisted innings state, so it
-          survives a reload and is restored correctly by undo. */}
-      {!!inn?.freeHit && (
-        <View style={s.freeHitBanner}>
-          <Text style={s.freeHitTxt}>FREE HIT</Text>
-          <Text style={s.freeHitSub}>Batsman cannot be dismissed (except run out)</Text>
-        </View>
-      )}
-
       <View style={s.runsArea}>
         <View style={s.runsRow}>
           {QUICK_RUNS.slice(0, 4).map(r => (
@@ -973,6 +960,27 @@ useEffect(() => {
         <Pressable style={[s.bbBtn, {backgroundColor: COLORS.primary}]} onPress={() => setShowScorecardModal(true)}><Text style={[s.bbTxt, {color:"#fff"}]}>Scorecard</Text></Pressable>
       </View>
 
+      {/* Retired hurt batters can resume only when a crease is empty. The choice is
+          offered in the next-batter prompt, so an active batter is never replaced. */}
+      {waitingRetiredHurt.length > 0 && !inn?.awaitingBatsmanSlot && (
+        <View style={s.modeBanner}>
+          <Text style={s.modeTxt}>
+            Can resume after the next wicket or retirement: {waitingRetiredHurt.map((r: any) => getName(batP, r.playerId)).join(", ")}
+          </Text>
+        </View>
+      )}
+
+      {byeMode && byeBanner}
+
+      {/* Free hit comes from the engine's persisted innings state, so it
+          survives a reload and is restored correctly by undo. */}
+      {!!inn?.freeHit && (
+        <View style={s.freeHitBanner}>
+          <Text style={s.freeHitTxt}>FREE HIT</Text>
+          <Text style={s.freeHitSub}>Batsman cannot be dismissed (except run out)</Text>
+        </View>
+      )}
+
       {showNewBowler && (
         <View style={s.overlay}>
           <View style={s.picker}>
@@ -987,6 +995,9 @@ useEffect(() => {
                 <Text style={s.pickerName}>{p.name}{p.isCaptain?" (C)":""}</Text>
               </TouchableOpacity>
             ))}
+            <TouchableOpacity style={s.cancelBtn} disabled={saving} onPress={handleUndo}>
+              <Text style={s.cancelTxt}>Undo last ball</Text>
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -994,7 +1005,7 @@ useEffect(() => {
       {pendingWicket && (
         <View style={s.overlay}>
           <View style={s.picker}>
-            <Text style={s.pickerTtl}>Wicket — Next Batsman</Text>
+            <Text style={s.pickerTtl}>Next Batsman</Text>
             <Text style={s.pickerSub}>
               Opens the {(postWicketInnRef.current ?? inn)?.awaitingBatsmanSlot === "nonStriker" ? "non-striker" : "striker"} end
             </Text>
@@ -1024,6 +1035,23 @@ useEffect(() => {
                 <Text style={s.pickerName}>{p.name}{p.isCaptain?" (C)":""}{p.isWicketKeeper?" (WK)":""}</Text>
               </TouchableOpacity>
             ))}
+            <TouchableOpacity style={s.cancelBtn} disabled={saving} onPress={handleUndo}>
+              <Text style={s.cancelTxt}>Undo last ball</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {match.status === "paused" && (
+        <View style={s.overlay}>
+          <View style={s.picker}>
+            <Text style={s.pickerTtl}>Match Paused</Text>
+            <TouchableOpacity style={[s.confirmBtn, {backgroundColor: COLORS.primary}]} onPress={handleResume}>
+              <Text style={s.confirmTxt}>Resume Match</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.cancelBtn} onPress={() => navigation.navigate("Home")}>
+              <Text style={s.cancelTxt}>Back to Home</Text>
+            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -1118,6 +1146,9 @@ useEffect(() => {
           </TouchableOpacity>
           <TouchableOpacity style={[s.confirmBtn, {backgroundColor: COLORS.blue, marginTop: 8}]} onPress={() => { setShowEndConfirm(false); setShowScorecardModal(true); }}>
             <Text style={s.confirmTxt}>View Scorecard</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.cancelBtn} onPress={() => { setShowEndConfirm(false); navigation.navigate("Home"); }}>
+            <Text style={s.cancelTxt}>Exit (match stays open)</Text>
           </TouchableOpacity>
           <TouchableOpacity style={s.cancelBtn} onPress={() => setShowEndConfirm(false)}>
             <Text style={s.cancelTxt}>Back to Scoring</Text>
@@ -1610,7 +1641,7 @@ const s = StyleSheet.create({
   sbTarget: { ...TYPE.numSm, color: COLORS.warning, marginTop: 5 },
 
   // ── This over ──
-  ballsRow: { flexDirection: "row", gap: 5, marginTop: 12, flexWrap: "wrap" },
+  ballsRow: { flexDirection: "row", gap: 5, marginTop: 12, flexWrap: "wrap", minHeight: 32 },
   ball: { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.card2, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: COLORS.border, ...SHADOW.sm },
   bW: { backgroundColor: COLORS.error, borderColor: COLORS.error }, b4: { backgroundColor: COLORS.blue, borderColor: COLORS.blue }, b6: { backgroundColor: COLORS.yellow, borderColor: COLORS.yellow },
   bExtra: { backgroundColor: COLORS.orange, borderColor: COLORS.orange }, bBye: { backgroundColor: COLORS.teal, borderColor: COLORS.teal },

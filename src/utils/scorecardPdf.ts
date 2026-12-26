@@ -22,7 +22,7 @@ const inningsHtml = (
   const stats = inn?.batsmanStats ?? {};
   const batted = (battingPlayers ?? []).filter((p: any) => {
     const bs = stats[statKey(p.id)];
-    return bs && (bs.balls > 0 || bs.isOut);
+    return bs && (bs.balls > 0 || bs.isOut || bs.retired);
   });
   const yetToBat = (battingPlayers ?? []).filter((p: any) => !batted.includes(p));
 

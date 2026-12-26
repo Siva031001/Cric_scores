@@ -263,6 +263,27 @@ export const __resetDeriveCounter = () => {
   counter = 0;
 };
 
+/** Actions that do not bowl a ball, so they are allowed between balls. */
+const NON_DELIVERY_ACTIONS: ScoringAction['type'][] = [
+  'PENALTY', 'RETIREMENT', 'RETURN_TO_BAT', 'NEW_BATSMAN', 'BOWLER_CHANGE',
+];
+
+/**
+ * Live scoring only: no ball can be bowled until the vacant crease and the next
+ * over's bowler are filled, otherwise it is credited to a dismissed batter or
+ * the old bowler. Not part of deriveEvent, because editing a past ball in an
+ * older match must still work when no bowler change was ever recorded.
+ */
+export const assertReadyForDelivery = (action: ScoringAction, state: InningsState): void => {
+  if (NON_DELIVERY_ACTIONS.includes(action.type)) return;
+  if (state.awaitingBatsmanSlot) {
+    throw new EngineError('BATTER_NEEDED', 'Choose the next batter first');
+  }
+  if (state.awaitingBowler) {
+    throw new EngineError('BOWLER_NEEDED', 'Choose the bowler for the next over first');
+  }
+};
+
 // ── Main entry point ────────────────────────────────────────
 
 /**

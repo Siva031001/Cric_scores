@@ -109,6 +109,9 @@ export default function PlayerSetupScreen({ route, navigation }: any) {
         ))}
       </View>
         <Text style={st.hint}>Select {requiredCount} players for {teamName} ({selected.length}/{requiredCount})</Text>
+        {players.length < requiredCount && (
+          <Text style={st.hint}>{teamName} has only {players.length} players. Go back and add players, or choose Turf for a smaller side.</Text>
+        )}
       {(players as Player[]).map(player => {
         const isSel = selected.includes(player.id);
         return (

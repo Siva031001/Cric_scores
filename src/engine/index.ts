@@ -32,6 +32,7 @@ export {
 // Classification: action -> event
 export {
   deriveEvent,
+  assertReadyForDelivery,
   isDismissalAllowedNow,
   MAX_RUNS_PER_DELIVERY,
 } from './derive';
