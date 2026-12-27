@@ -5,8 +5,10 @@ const {GoogleGenerativeAI} = require("@google/generative-ai");
 const PDFDocument = require("pdfkit");
 // The database is in asia-southeast1. Without the exact address the Admin SDK can fall back to
 // the US address, then every database call waits and times out (the app sees DEADLINE_EXCEEDED).
+// Passing options here replaces the defaults, so the storage bucket must be named too.
 admin.initializeApp({
   databaseURL: "https://crik-runs-default-rtdb.asia-southeast1.firebasedatabase.app",
+  storageBucket: "crik-runs.firebasestorage.app",
 });
 
 // For cost control, caps concurrent container scaling per function.

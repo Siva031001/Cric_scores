@@ -28,7 +28,7 @@ export default function DeleteAccountScreen({ navigation }: any) {
       // Logged out by deleteAccount. Back to the first screen; nothing of the old account is kept.
       navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
     } catch (e: any) {
-      Alert.alert('Could not delete the account', (e?.message ?? 'Please try again.') + '\n\nYour account was not changed.');
+      Alert.alert('Could not delete the account', e?.message ?? 'Please try again.');
     } finally { setBusy(false); }
   };
 
