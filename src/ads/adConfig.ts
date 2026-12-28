@@ -1,4 +1,4 @@
-// The 15 Remote Config parameters for ads, with safe defaults.
+// The 16 Remote Config parameters for ads, with safe defaults.
 // Ads stay OFF until ads_enabled is switched on in the Firebase console.
 
 export interface AdConfig {
@@ -14,6 +14,7 @@ export interface AdConfig {
   tournament_rewarded_ads_enabled: boolean;
   match_history_rewarded_ads_enabled: boolean;
   scorecard_pdf_rewarded_ads_enabled: boolean;
+  ai_summary_rewarded_ads_enabled: boolean;
   banner_ad_unit_id: string;
   interstitial_ad_unit_id: string;
   rewarded_ad_unit_id: string;
@@ -33,6 +34,7 @@ export const AD_DEFAULTS: AdConfig = {
   tournament_rewarded_ads_enabled: false,
   match_history_rewarded_ads_enabled: false,
   scorecard_pdf_rewarded_ads_enabled: false,
+  ai_summary_rewarded_ads_enabled: true,
   banner_ad_unit_id: 'ca-app-pub-3320526052532254/1009202904',
   interstitial_ad_unit_id: 'ca-app-pub-3320526052532254/8797027738',
   rewarded_ad_unit_id: 'ca-app-pub-3320526052532254/5858525705',

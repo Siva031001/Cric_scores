@@ -13,7 +13,10 @@ const lib = (): any => { try { return require('react-native-google-mobile-ads');
 const unitId = () => (__DEV__ ? (lib()?.TestIds?.INTERSTITIAL ?? config.interstitial_ad_unit_id) : config.interstitial_ad_unit_id);
 export const bannerUnitId = () => (__DEV__ ? (lib()?.TestIds?.BANNER ?? config.banner_ad_unit_id) : config.banner_ad_unit_id);
 
+const rewardedUnitId = () => (__DEV__ ? (lib()?.TestIds?.REWARDED ?? config.rewarded_ad_unit_id) : config.rewarded_ad_unit_id);
+
 export const getAdConfig = (): AdConfig => config;
+export const aiRewardedAdEnabled = (): boolean => config.ads_enabled && config.ai_summary_rewarded_ads_enabled;
 export const bannersEnabled = (): boolean => config.ads_enabled && config.banner_ads_enabled;
 
 const logPaid = (placement: string, e: any) => {
@@ -93,5 +96,49 @@ export const showInterstitial = async (placement: InterstitialPlacement, key?: s
   } catch {
     guard.showing = false;
     return false;
+  }
+};
+
+export type RewardResult = 'earned' | 'skipped' | 'unavailable';
+const REWARD_LOAD_TIMEOUT_MS = 8000;
+
+/**
+ * Loads and shows the reward ad for AI Summary. 'skipped' means the user closed
+ * the ad before earning the reward. 'unavailable' means no ad could be shown
+ * (ads off, no ad, error, too slow), so the caller carries on without one.
+ */
+export const showRewarded = async (): Promise<RewardResult> => {
+  try {
+    await Promise.race([initAds(), new Promise((r) => setTimeout(r, 2500))]);
+    const L = lib();
+    if (!L || !aiRewardedAdEnabled() || guard.showing) return 'unavailable';
+    const ad = L.RewardedAd.createForAdRequest(rewardedUnitId());
+    guard.showing = true;
+    return await new Promise<RewardResult>((resolve, reject) => {
+      let earned = false;
+      let settled = false;
+      const done = (result: RewardResult) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        guard.showing = false;
+        if (result !== 'unavailable') markShown(guard, Date.now());
+        resolve(result);
+      };
+      const timer = setTimeout(() => done('unavailable'), REWARD_LOAD_TIMEOUT_MS);
+      ad.addAdEventListener(L.RewardedAdEventType.LOADED, () => {
+        if (settled) return; // too slow: the caller has already moved on
+        clearTimeout(timer);
+        Promise.resolve(ad.show()).catch(() => done('unavailable'));
+      });
+      ad.addAdEventListener(L.RewardedAdEventType.EARNED_REWARD, () => { earned = true; });
+      ad.addAdEventListener(L.AdEventType.CLOSED, () => done(earned ? 'earned' : 'skipped'));
+      ad.addAdEventListener(L.AdEventType.ERROR, () => done('unavailable'));
+      if (L.AdEventType.PAID) ad.addAdEventListener(L.AdEventType.PAID, (e: any) => logPaid('ai_summary', e));
+      try { ad.load(); } catch (e) { clearTimeout(timer); reject(e); }
+    });
+  } catch {
+    guard.showing = false;
+    return 'unavailable';
   }
 };

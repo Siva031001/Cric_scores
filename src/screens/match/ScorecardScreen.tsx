@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Alert, Modal } from "react-native";
 import { subscribeToMatch, updateMatch, calculateManOfMatch, calculateManOfMatchCandidates, saveManOfMatch, generateMatchSummary, canManageMatch, getPlayerPublicProfiles } from "../../utils/firebase";
-import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
+import { AdBanner } from "../../components/AdPlaceholder";
 import { getOversString, getRunRate, statKey } from "../../utils/cricketLogic";
 import { createScorecardPdf, pdfDataUrl } from "../../utils/scorecardPdf";
-import { showInterstitial } from "../../ads/AdService";
+import { showInterstitial, showRewarded, aiRewardedAdEnabled } from "../../ads/AdService";
 import { COLORS, RADIUS, SPACING, SHADOW, TYPE } from "../../constants/theme";
 import Header from "../../components/Header";
 import AdInterstitial from "../../components/AdInterstitial";
@@ -33,7 +33,6 @@ export default function ScorecardScreen({ route, navigation }: any) {
   const [liveNames, setLiveNames] = useState<Record<string, string>>({});
   const nameFor = (p: any): string => (p?.globalPlayerId && liveNames[p.globalPlayerId]) || p?.name || '';
   const [showAIConfirm, setShowAIConfirm] = useState(false);
-  const [showAIRewarded, setShowAIRewarded] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
   const momShownRef = React.useRef(false);
   const [showMatchCompleteInterstitial, setShowMatchCompleteInterstitial] = useState(false);
@@ -107,6 +106,23 @@ const goBackSafe = () => {
 };
 
   const [generatingPdf, setGeneratingPdf] = useState(false);
+
+  const handleGenerateAI = async () => {
+    setGeneratingAI(true);
+    try {
+      // A reward ad comes first. If none can be shown, the summary is still made.
+      if ((await showRewarded()) === 'skipped') {
+        Alert.alert("Ad Skipped", "Please watch the complete advertisement to use AI Generation.");
+        return;
+      }
+      const summary = await generateMatchSummary(matchId, match);
+      if (!summary) Alert.alert("AI Summary", "Could not generate the summary. Please try again later.");
+    } catch (e: any) {
+      Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error"));
+    } finally {
+      setGeneratingAI(false);
+    }
+  };
 
   const handleShare = async () => {
     if (!match) return;
@@ -618,9 +634,10 @@ const goBackSafe = () => {
             <Text style={s.momModalTitle}>🤖 Generate AI Summary</Text>
             <Text style={s.momModalBody}>
               AI Generation uses premium resources. It can take a few seconds.
+              {aiRewardedAdEnabled() ? " A short video ad plays first." : ""}
             </Text>
             <AdBanner />
-            <TouchableOpacity style={[s.momConfirmBtn, { marginTop: 16 }]} onPress={() => { setShowAIConfirm(false); setShowAIRewarded(true); }}>
+            <TouchableOpacity style={[s.momConfirmBtn, { marginTop: 16 }]} onPress={() => { setShowAIConfirm(false); handleGenerateAI(); }}>
               <Text style={s.momConfirmTxt}>Continue</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.momSkipBtn} onPress={() => setShowAIConfirm(false)}>
@@ -629,26 +646,6 @@ const goBackSafe = () => {
           </View>
         </View>
       </Modal>
-
-      <AdRewardedGate
-        visible={showAIRewarded}
-        onComplete={async () => {
-          setShowAIRewarded(false);
-          setGeneratingAI(true);
-          try {
-            const summary = await generateMatchSummary(matchId, match);
-            if (!summary) Alert.alert("AI Summary", "Could not generate the summary. Please try again later.");
-          } catch (e: any) {
-            Alert.alert("Error", "Could not generate summary: " + (e?.message ?? "unknown error"));
-          } finally {
-            setGeneratingAI(false);
-          }
-        }}
-        onSkip={() => {
-          setShowAIRewarded(false);
-          Alert.alert("Ad Skipped", "Please watch the complete advertisement to use AI Generation.");
-        }}
-      />
 
     <AdInterstitial visible={showMatchCompleteInterstitial} onDismiss={() => setShowMatchCompleteInterstitial(false)} />
       <AdInterstitial visible={showShareInterstitial} onDismiss={() => setShowShareInterstitial(false)} />

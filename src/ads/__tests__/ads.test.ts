@@ -4,8 +4,8 @@ import { blockReason, markShown, newGuardState, MIN_GAP_MS } from '../guards';
 const val = (v: any, source = 'remote') => ({ asBoolean: () => v === true || v === 'true', asNumber: () => Number(v), asString: () => String(v), getSource: () => source });
 
 describe('ad config', () => {
-  it('has the 15 parameters with ads off by default', () => {
-    expect(Object.keys(AD_DEFAULTS).length).toBe(15);
+  it('has the 16 parameters with ads off by default', () => {
+    expect(Object.keys(AD_DEFAULTS).length).toBe(16);
     expect(AD_DEFAULTS.ads_enabled).toBe(false);
     expect(AD_DEFAULTS.match_history_ad_threshold_days).toBe(60);
     expect(AD_DEFAULTS.tournament_rewarded_ads_enabled).toBe(false);

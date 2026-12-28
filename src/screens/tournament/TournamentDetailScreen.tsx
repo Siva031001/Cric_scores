@@ -12,6 +12,7 @@ import AppIcon from "../../components/AppIcon";
 import { AdBanner, AdRewardedGate } from "../../components/AdPlaceholder";
 import TournamentBanner from "../../components/TournamentBanner";
 import AdInterstitial from "../../components/AdInterstitial";
+import { showInterstitial } from "../../ads/AdService";
 
 const getTodayString = () => { const d = new Date(); return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear(); };
 const STAGE_ORDER_DISPLAY = ['Round of 16', 'Quarter Final', 'Semi Final', 'Third Place Match', 'Final'];
@@ -1291,6 +1292,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
           setDeletingTournament(true);
           try {
             await deleteTournament(tournamentId);
+            // One interstitial after the delete has succeeded. Never blocks.
+            await showInterstitial('tournament');
             Alert.alert('Deleted', 'Tournament deleted successfully.');
             navigation.reset({ index: 0, routes: [{ name: 'MyTournament' }] });
           } catch (e: any) {

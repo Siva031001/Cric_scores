@@ -50,8 +50,8 @@ Cric Scores: a React Native 0.81 (TypeScript) cricket-scoring Android app, packa
 - Razorpay secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) live only in Google Secret Manager. Never put them in source, the APK, logs or Remote Config.
 
 **Ads** (`src/ads/`).
-- AdMob via `react-native-google-mobile-ads`, configured by 14 Remote Config params in `adConfig.ts`. `ads_enabled` defaults to false.
-- All interstitials go through `showInterstitial(placement)` in `AdService.ts`, which applies the guards in `guards.ts` (minimum gap between ads, and so on).
+- AdMob via `react-native-google-mobile-ads`, configured by 16 Remote Config params in `adConfig.ts`. `ads_enabled` defaults to false.
+- The AI Summary reward ad goes through `showRewarded()`. All interstitials go through `showInterstitial(placement)` in `AdService.ts`, which applies the guards in `guards.ts` (minimum gap between ads, and so on).
 - `AdPlaceholder.tsx` renders a real banner only when ads are enabled. `AdInterstitial.tsx` is a legacy no-op.
 - The AdMob App ID is read from `app.json` (`react-native-google-mobile-ads.android_app_id`), not from the manifest.
 - Do not add an `AD_SERVICES_CONFIG` property to the manifest. The ad library no longer ships `gma_ad_services_config`, so pointing at it breaks the build.
