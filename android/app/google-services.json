@@ -23,6 +23,14 @@
           }
         },
         {
+          "client_id": "741598359678-nobde6sllq960atru6i35vrm4vln93th.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cricketscorer",
+            "certificate_hash": "ee82bde1059079ec38aaa57312ac4ef05cb1d29d"
+          }
+        },
+        {
           "client_id": "741598359678-u7iu51umot88iuccchutvp4uge40c4bu.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -30,6 +38,35 @@
             "certificate_hash": "a15f9019e24371a5d99f11af9a930998f556995c"
           }
         },
+        {
+          "client_id": "741598359678-suqjlv4facr6shuelienri2hvmjkjue7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAWOSVMDWDvWR4V92ENjj1DItyC30ms2Jw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "741598359678-suqjlv4facr6shuelienri2hvmjkjue7.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:741598359678:android:44ac705ee40d066a62e82f",
+        "android_client_info": {
+          "package_name": "com.cricscores.live"
+        }
+      },
+      "oauth_client": [
         {
           "client_id": "741598359678-suqjlv4facr6shuelienri2hvmjkjue7.apps.googleusercontent.com",
           "client_type": 3

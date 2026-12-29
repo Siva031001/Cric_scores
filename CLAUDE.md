@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Cric Scores: a React Native 0.81 (TypeScript) cricket-scoring Android app, package `com.cricketscorer`, Firebase project `crik-runs`. The README is the default React Native template and has nothing project-specific.
+Cric Scores: a React Native 0.81 (TypeScript) cricket-scoring Android app, package `com.cricscores.live` (the code namespace is still `com.cricketscorer`), Firebase project `crik-runs`. The README is the default React Native template and has nothing project-specific.
 
 ## Commands
 
@@ -47,6 +47,7 @@ Cric Scores: a React Native 0.81 (TypeScript) cricket-scoring Android app, packa
 - The backend verifies every payment (checkout HMAC, webhook raw-body signature, a reconciler job) and then writes `entitlements/` and `entitlementSummary/`.
 - Those paths are backend-write-only in the rules. The overlay rules require an active entitlement to create or read an overlay token.
 - A paid plan must never be unlocked from the Android callback alone.
+- The build picks the payment screen: `-PbillingMode=razorpay` (default, direct APK), `play` or `choice` (Play Store builds; `choice` also offers Razorpay). Google Play code: `android/.../billing/`, `src/utils/playBilling.ts`, `functions/payments/play.js`. Razorpay sales made through `choice` are queued in `externalReports/` and sent to Google by `reports.js`. Play product IDs are the plan IDs, and their Play Console prices must match `plans.js`.
 - Razorpay secrets (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) live only in Google Secret Manager. Never put them in source, the APK, logs or Remote Config.
 
 **Ads** (`src/ads/`).

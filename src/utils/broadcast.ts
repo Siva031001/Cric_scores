@@ -27,7 +27,7 @@ const friendly = (e: any): string => {
 };
 
 // Retrying is safe: createBroadcastOrder reuses an open order, and verify / reads are idempotent.
-const call = async (name: string, data: any = {}, attempts = 3): Promise<any> => {
+export const callServer = async (name: string, data: any = {}, attempts = 3): Promise<any> => {
   const fn = require('@react-native-firebase/functions').default;
   let last: any;
   for (let i = 0; i < attempts; i++) {
@@ -51,23 +51,26 @@ export const planValidity = (p: BroadcastPlan): string =>
 export const formatMoney = (paise: number, currency = 'INR') =>
   (currency === 'INR' ? '₹' : currency + ' ') + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
-export const getPlans = async (): Promise<BroadcastPlan[]> => (await call('getBroadcastPlans')).plans;
+export const getPlans = (): Promise<{ plans: BroadcastPlan[]; states?: string[] }> => callServer('getBroadcastPlans');
 
 export const checkAccess = async (matchId?: string | null): Promise<boolean> => {
-  try { return !!(await call('checkBroadcastAccess', { matchId: matchId ?? null })).allowed; } catch { return false; }
+  try { return !!(await callServer('checkBroadcastAccess', { matchId: matchId ?? null })).allowed; } catch { return false; }
 };
 
-export const getMyPurchases = (): Promise<{ purchases: any[]; refunds: any[] }> => call('getMyPurchases');
-export const getInvoiceData = (orderId: string): Promise<any> => call('getBroadcastInvoice', { orderId });
-export const requestRefund = (orderId: string, reason: string, comments: string) => call('requestBroadcastRefund', { orderId, reason, comments });
+export const getMyPurchases = (): Promise<{ purchases: any[]; refunds: any[] }> => callServer('getMyPurchases');
+export const getInvoiceData = (orderId: string): Promise<any> => callServer('getBroadcastInvoice', { orderId });
+export const requestRefund = (orderId: string, reason: string, comments: string) => callServer('requestBroadcastRefund', { orderId, reason, comments });
 
 export type PayResult = 'paid' | 'pending' | 'cancelled' | 'failed';
 
+/** Set when the buyer picked Razorpay on Google Play's choice screen. */
+export interface ExternalSale { externalTransactionToken: string; billingState: string }
+
 /** Whole purchase: order (backend) -> Razorpay checkout -> verification (backend). */
-export const buyPlan = async (planId: string, matchId?: string | null): Promise<{ result: PayResult; message?: string }> => {
+export const payWithRazorpay = async (planId: string, matchId?: string | null, external?: ExternalSale): Promise<{ result: PayResult; message?: string }> => {
   const user = getCurrentUser();
   if (!user) throw new Error('Please sign in first.');
-  const order = await call('createBroadcastOrder', { planId, matchId: matchId ?? null });
+  const order = await callServer('createBroadcastOrder', { planId, matchId: matchId ?? null, ...external });
   let checkout: any;
   try {
     const Razorpay = require('react-native-razorpay').default;
@@ -84,7 +87,7 @@ export const buyPlan = async (planId: string, matchId?: string | null): Promise<
     return { result: cancelled ? 'cancelled' : 'failed', message: cancelled ? undefined : (e?.description ?? 'Payment did not complete.') };
   }
   try {
-    const v = await call('verifyBroadcastPayment', { orderId: order.orderId, paymentId: checkout.razorpay_payment_id, signature: checkout.razorpay_signature });
+    const v = await callServer('verifyBroadcastPayment', { orderId: order.orderId, paymentId: checkout.razorpay_payment_id, signature: checkout.razorpay_signature });
     return { result: v.status === 'paid' ? 'paid' : 'pending' };
   } catch (e: any) {
     return { result: 'pending', message: e?.message };

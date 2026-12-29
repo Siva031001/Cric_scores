@@ -5,6 +5,8 @@
 // store = { get(path), set(path, v), update(path, obj), transaction(path, fn) }
 const { getPlan, listPlans, computeWindow } = require('./plans');
 const L = require('./logic');
+const R = require('./reports');
+const { INDIAN_STATES } = require('./states');
 
 class PayError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -29,9 +31,9 @@ const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
   promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
 });
 
-const createOrder = async (deps, uid, { planId, matchId } = {}) => {
-  requireUid(uid);
-  const { store, rzp, secrets, now } = deps;
+// The checks every purchase must pass before money is taken, whoever takes it.
+const checkPlanAndMatch = async (deps, uid, planId, matchId) => {
+  const { store, now } = deps;
   const plan = getPlan(planId);
   if (!plan) fail('invalid-argument', 'Unknown plan.');
 
@@ -44,11 +46,26 @@ const createOrder = async (deps, uid, { planId, matchId } = {}) => {
     const summary = await store.get(`entitlementSummary/${uid}`);
     if (L.hasAccess({ matches: summary && summary.matches }, matchId, now())) fail('already-exists', 'This match is already covered by your plan.');
   }
+  return plan;
+};
+
+// externalTransactionToken is present only when the buyer picked Razorpay on Google Play's
+// choice screen. Google must then be told about the sale, including the buyer's state.
+const createOrder = async (deps, uid, { planId, matchId, externalTransactionToken, billingState } = {}) => {
+  requireUid(uid);
+  const { store, rzp, secrets, now } = deps;
+  const external = externalTransactionToken !== undefined && externalTransactionToken !== null;
+  if (external) {
+    if (typeof externalTransactionToken !== 'string' || !externalTransactionToken || externalTransactionToken.length > 4096) fail('invalid-argument', 'Invalid Google Play token.');
+    if (!INDIAN_STATES.includes(billingState)) fail('invalid-argument', 'Select your state.');
+  }
+  const plan = await checkPlanAndMatch(deps, uid, planId, matchId);
 
   // A retry (or a double tap) must not create a second order. If this user already has an
   // unpaid order for the same plan and match from the last 20 minutes, hand that one back.
   const slot = `openOrders/${uid}/${plan.id}_${plan.scope === 'match' ? matchId : 'all'}`;
-  const openId = await store.get(slot);
+  // A Google Play choice token belongs to one purchase, so those orders are never reused.
+  const openId = external ? null : await store.get(slot);
   if (openId) {
     const prev = await store.get(`payments/${openId}`);
     if (prev && prev.status === 'created' && now() - prev.createdAt < OPEN_ORDER_MS) {
@@ -65,16 +82,18 @@ const createOrder = async (deps, uid, { planId, matchId } = {}) => {
     orderId: order.id, uid, planId: plan.id, planName: plan.name, scope: plan.scope,
     matchId: plan.scope === 'match' ? matchId : null,
     amount: plan.amount, currency: plan.currency, status: 'created', createdAt: now(),
+    ...(external ? { externalTransactionToken, billingState } : {}),
   });
   await store.set(`userPayments/${uid}/${order.id}`, true);
-  await store.set(slot, order.id);
+  if (!external) await store.set(slot, order.id);
   return { orderId: order.id, amount: plan.amount, currency: plan.currency, keyId: secrets.keyId, planName: plan.name };
 };
 
 // ── Activate (idempotent) ───────────────────────────────────
 // Safe to call any number of times, from the app, the webhook and the
 // reconciler at once: only the call that flips status to "paid" does the work.
-const activate = async (deps, orderId, rzpPayment) => {
+// `paid` is the Razorpay payment, or { id: <Google order id>, method } for a Google Play purchase.
+const activate = async (deps, orderId, paid) => {
   const { store, now } = deps;
   const t = now();
   let flipped = false;
@@ -83,20 +102,24 @@ const activate = async (deps, orderId, rzpPayment) => {
     if (!cur) return cur; // first run may see null: let the database retry, do not abort
     if (cur.status === 'paid' || cur.status === 'refunded' || cur.status === 'partially_refunded') return undefined;
     flipped = true;
-    return { ...cur, status: 'paid', paidAt: t, razorpayPaymentId: rzpPayment.id, method: rzpPayment.method || null };
+    const ref = cur.provider === 'google' ? { googleOrderId: paid.id } : { razorpayPaymentId: paid.id };
+    return { ...cur, status: 'paid', paidAt: t, method: paid.method || null, ...ref };
   });
   const payment = res.value;
   if (!payment) fail('not-found', 'Payment record not found.');
   if (!flipped) return { payment, alreadyActive: true };
 
-  await store.set(`paymentsByRzpId/${rzpPayment.id}`, orderId);
-  const seqRes = await store.transaction('counters/invoice', (c) => (c || 0) + 1);
-  const number = L.invoiceNumber(t, seqRes.value);
-  await store.set(`invoices/${orderId}`, {
-    number, orderId, uid: payment.uid, planName: payment.planName, matchId: payment.matchId || null,
-    amount: payment.amount, currency: payment.currency, tax: 0, issuedAt: t,
-    razorpayPaymentId: rzpPayment.id, method: rzpPayment.method || null,
-  });
+  if (payment.provider !== 'google') {
+    await store.set(`paymentsByRzpId/${paid.id}`, orderId);
+    const seqRes = await store.transaction('counters/invoice', (c) => (c || 0) + 1);
+    const number = L.invoiceNumber(t, seqRes.value);
+    await store.set(`invoices/${orderId}`, {
+      number, orderId, uid: payment.uid, planName: payment.planName, matchId: payment.matchId || null,
+      amount: payment.amount, currency: payment.currency, tax: 0, issuedAt: t,
+      razorpayPaymentId: paid.id, method: paid.method || null,
+    });
+  }
+  if (payment.externalTransactionToken) await R.queueSale(store, payment, t);
   const w = computeWindow(getPlan(payment.planId), t);
   await store.set(`entitlements/${payment.uid}/${orderId}`, {
     orderId, planId: payment.planId, planName: payment.planName, scope: payment.scope, matchId: payment.matchId || null,
@@ -189,6 +212,10 @@ const applyRefundEvent = async (deps, event, ref) => {
     await store.set(`userRefunds/${pay.uid}/${refundId}`, true);
   }
   const status = event === 'refund.processed' ? 'processed' : event === 'refund.failed' ? 'failed' : 'processing';
+  if (status === 'processed') {
+    const pay = await store.get(`payments/${orderId}`);
+    if (pay.externalTransactionToken) await R.queueRefund(store, pay, ref.id, ref.amount, now());
+  }
   await store.transaction(`refunds/${refundId}`, (cur) => {
     if (!cur) return cur;
     if (cur.status === 'processed') return undefined; // never go backwards
@@ -229,8 +256,9 @@ const getMyPurchases = async (deps, uid) => {
   const refunds = (await Promise.all(refundIds.map((r) => store.get(`refunds/${r}`)))).filter(Boolean);
   const purchases = [];
   for (const id of ids) {
-    const p = await store.get(`payments/${id}`);
-    if (!p) continue;
+    const rec = await store.get(`payments/${id}`);
+    if (!rec) continue;
+    const { externalTransactionToken, billingState, purchaseToken, ...p } = rec; // server-only fields
     const inv = await store.get(`invoices/${id}`);
     const e = ents[id];
     purchases.push({
@@ -283,7 +311,7 @@ const requestRefund = async (deps, uid, { orderId, reason, comments } = {}) => {
   if (!el.ok) fail('failed-precondition', el.reason);
   const refundId = `rf_${orderId}_${now()}`;
   await store.set(`refunds/${refundId}`, {
-    refundId, orderId, uid, razorpayPaymentId: pay.razorpayPaymentId, originalAmount: pay.amount, currency: pay.currency,
+    refundId, orderId, uid, razorpayPaymentId: pay.razorpayPaymentId || null, originalAmount: pay.amount, currency: pay.currency,
     requestedAmount: L.refundable(pay), reason, comments: String(comments || '').slice(0, 300),
     adminStatus: 'requested', status: 'requested', requestedAt: now(),
   });
@@ -306,6 +334,8 @@ const reviewRefund = async (deps, uid, { refundId, decision, amount, note } = {}
     return { status: 'rejected' };
   }
   if (decision !== 'approve') fail('invalid-argument', 'Decision must be approve, reject or review.');
+  const bought = await store.get(`payments/${ref.orderId}`);
+  if (bought && bought.provider === 'google') fail('failed-precondition', 'Refund this Google Play order in Play Console > Order management. Access is removed automatically.');
 
   // Reserve the amount first, inside a transaction, so two approvals can never exceed the payment.
   const want = Number.isInteger(amount) && amount > 0 ? amount : ref.requestedAmount;
@@ -337,7 +367,7 @@ const reconcilePending = async (deps) => {
   const all = (await store.get('payments')) || {};
   let activated = 0;
   for (const p of Object.values(all)) {
-    if (!['created', 'pending'].includes(p.status)) continue;
+    if (p.provider === 'google' || !['created', 'pending'].includes(p.status)) continue;
     const age = now() - p.createdAt;
     if (age < 2 * 60 * 1000 || age > 7 * 24 * 3600 * 1000) continue;
     try {
@@ -351,5 +381,5 @@ const reconcilePending = async (deps) => {
 
 module.exports = {
   PayError, getPlans, createOrder, verifyPayment, handleWebhook, getMyPurchases, getInvoice,
-  checkAccess, requestRefund, reviewRefund, reconcilePending, activate,
+  checkAccess, requestRefund, reviewRefund, reconcilePending, activate, rebuildSummary, checkPlanAndMatch, requireUid,
 };

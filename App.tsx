@@ -1,12 +1,11 @@
 ﻿import 'react-native-gesture-handler';
 import React, { useEffect, useState } from "react";
 import { initAds } from "./src/ads/AdService";
-import { View, Text, StyleSheet, Animated } from "react-native";
+import { Image, View, Text, StyleSheet, Animated } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { enableFreeze } from 'react-native-screens';
 enableFreeze(false);
-import AppIcon from "./src/components/AppIcon";
 import { COLORS } from "./src/constants/theme";
 import LoginScreen from "./src/screens/auth/LoginScreen";
 import ForgotPasswordScreen from "./src/screens/auth/ForgotPasswordScreen";
@@ -82,7 +81,7 @@ function SplashScreen() {
       <View pointerEvents="none" style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: COLORS.live, opacity: 0.12, top: '42%', left: '58%' }} />
       <Animated.View style={{ alignItems: 'center', opacity: fadeAnim, transform: [{ scale: scaleAnim }] }}>
         <View style={{ width: 120, height: 120, borderRadius: 60, backgroundColor: COLORS.primarySoft, borderWidth: 2, borderColor: COLORS.primary, justifyContent: 'center', alignItems: 'center', marginBottom: 16 }}>
-          <AppIcon emoji="🏏" size={56} color={COLORS.primary} />
+          <Image source={require("./src/assets/logo.png")} style={{ width: 116, height: 116, borderRadius: 58 }} />
         </View>
         <Text style={{ color: COLORS.text, fontSize: 36, fontWeight: 'bold' }}>CricketScorer</Text>
         <Text style={{ color: COLORS.primaryLight, fontSize: 16, marginTop: 8 }}>Your cricket companion</Text>

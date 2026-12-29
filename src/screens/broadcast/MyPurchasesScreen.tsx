@@ -95,8 +95,8 @@ export default function MyPurchasesScreen({ navigation }: any) {
             {open === p.orderId && (
               <View style={{ gap: 4, marginTop: 8 }}>
                 <Text style={s.note}>Method: {p.method ?? '-'}</Text>
-                <Text selectable style={s.note}>Razorpay Order ID: {p.orderId}</Text>
-                <Text selectable style={s.note}>Razorpay Payment ID: {p.razorpayPaymentId ?? '-'}</Text>
+                <Text selectable style={s.note}>{p.provider === 'google' ? `Google Play Order ID: ${p.googleOrderId ?? '-'}` : `Razorpay Order ID: ${p.orderId}`}</Text>
+                {p.provider === 'google' ? null : <Text selectable style={s.note}>Razorpay Payment ID: {p.razorpayPaymentId ?? '-'}</Text>}
                 <Text style={s.note}>Invoice / receipt no.: {p.invoiceNumber ?? '-'}</Text>
                 {p.refundedAmount ? <Text style={s.note}>Refunded: {formatMoney(p.refundedAmount, p.currency)}</Text> : null}
                 {p.invoiceNumber ? <TouchableOpacity style={s.btn2} disabled={busy} onPress={() => invoice(p)}><Text style={s.btn2Txt}>Download / Share Invoice (PDF)</Text></TouchableOpacity> : null}

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE } from '../constants/theme';
 import { getMyHomepageMatches, getCurrentUser } from '../utils/firebase';
-import { BroadcastPlan, getPlans, buyPlan, formatMoney, planValidity } from '../utils/broadcast';
+import { BroadcastPlan, getPlans, payWithRazorpay, formatMoney, planValidity } from '../utils/broadcast';
+import { billingMode, buyWithPlay, restorePlayPurchases } from '../utils/playBilling';
 
 interface Props {
   /** Match to pre-select for the One Match plan (when opened from a match). */
@@ -11,7 +12,8 @@ interface Props {
   onPaid: (info: { matchId: string | null }) => void;
 }
 
-// Select a plan, pick the match (One Match only), pay with Razorpay.
+// Select a plan, pick the match (One Match only), pay. Which payment screen opens depends on
+// the build: Razorpay (direct APK) or Google Play (Play Store).
 // The plan unlocks only after the backend verifies the payment; this panel never decides that.
 export default function PlanPurchase({ matchId: presetMatch, onPaid }: Props) {
   const [plans, setPlans] = useState<BroadcastPlan[] | null>(null);
@@ -20,22 +22,33 @@ export default function PlanPurchase({ matchId: presetMatch, onPaid }: Props) {
   const [matches, setMatches] = useState<any[]>([]);
   const [matchId, setMatchId] = useState<string | null>(presetMatch ?? null);
   const [busy, setBusy] = useState(false);
+  const [states, setStates] = useState<string[]>([]);
+  const [billingState, setBillingState] = useState<string | null>(null);
+  const [pickingState, setPickingState] = useState(false);
+  const mode = billingMode();
   const paying = useRef(false); // blocks a second tap while a payment is in progress
 
   useEffect(() => {
-    getPlans().then(setPlans).catch((e) => setError(e?.message ?? 'Could not load plans.'));
+    getPlans().then((r) => { setPlans(r.plans); setStates(r.states ?? []); }).catch((e) => setError(e?.message ?? 'Could not load plans.'));
     const uid = getCurrentUser()?.uid;
     getMyHomepageMatches().then((all: any[]) => setMatches((all ?? []).filter((m) => m.scorerId === uid && m.status !== 'completed'))).catch(() => {});
   }, []);
 
+  // Finish any Google Play purchase that was paid but never confirmed.
+  useEffect(() => {
+    restorePlayPurchases().then((n) => { if (n > 0) Alert.alert('Payment verified', 'Your earlier purchase is now active.'); });
+  }, []);
+
   const needsMatch = selected?.scope === 'match';
-  const canPay = !!selected && (!needsMatch || !!matchId) && !busy;
+  const needsState = mode === 'choice';
+  const canPay = !!selected && (!needsMatch || !!matchId) && (!needsState || !!billingState) && !busy;
 
   const pay = async () => {
     if (!selected || paying.current) return;
     paying.current = true; setBusy(true);
     try {
-      const r = await buyPlan(selected.id, needsMatch ? matchId : null);
+      const match = needsMatch ? matchId : null;
+      const r = mode === 'razorpay' ? await payWithRazorpay(selected.id, match) : await buyWithPlay(selected.id, match, billingState);
       if (r.result === 'paid') {
         Alert.alert('Payment verified', 'Your plan is active.');
         onPaid({ matchId: needsMatch ? matchId : null });
@@ -84,10 +97,23 @@ export default function PlanPurchase({ matchId: presetMatch, onPaid }: Props) {
         <View style={s.box}>
           <Text style={s.note}>Total payable</Text>
           <Text style={s.total}>{formatMoney(selected.amount, selected.currency)}</Text>
+          {needsState && (
+            <>
+              <TouchableOpacity style={s.plan} onPress={() => setPickingState(!pickingState)}>
+                <Text style={s.planName}>{billingState ?? 'Select your state'}</Text>
+              </TouchableOpacity>
+              <Text style={s.note}>Needed for tax records if you pay with Razorpay.</Text>
+              {pickingState && states.map((st) => (
+                <TouchableOpacity key={st} style={[s.plan, billingState === st && s.planOn]} onPress={() => { setBillingState(st); setPickingState(false); }}>
+                  <Text style={s.note}>{st}</Text>
+                </TouchableOpacity>
+              ))}
+            </>
+          )}
           <TouchableOpacity style={[s.pay, !canPay && { opacity: 0.5 }]} disabled={!canPay} onPress={pay}>
-            {busy ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.payTxt}>Pay with Razorpay</Text>}
+            {busy ? <ActivityIndicator color={COLORS.onPrimary} /> : <Text style={s.payTxt}>{mode === 'razorpay' ? 'Pay with Razorpay' : 'Buy now'}</Text>}
           </TouchableOpacity>
-          <Text style={s.note}>Your link unlocks only after we verify the payment with Razorpay.</Text>
+          <Text style={s.note}>Your link unlocks only after we verify the payment{mode === 'razorpay' ? ' with Razorpay' : ''}.</Text>
         </View>
       )}
     </View>

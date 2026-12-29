@@ -92,11 +92,11 @@ grep -q "BUILD SUCCESSFUL" /tmp/build.txt && echo "  $(grep 'BUILD SUCCESSFUL' /
 
 # ── 5. launch ────────────────────────────────────────────────
 say "Launching the app"
-"$ADB" shell am start -n com.cricketscorer/.MainActivity >/dev/null
+"$ADB" shell am start -n com.cricscores.live/com.cricketscorer.MainActivity >/dev/null
 sleep 6
 
 # ── 6. did it survive? ───────────────────────────────────────
-if [ -n "$("$ADB" shell pidof com.cricketscorer 2>/dev/null | tr -d '\r')" ]; then
+if [ -n "$("$ADB" shell pidof com.cricscores.live 2>/dev/null | tr -d '\r')" ]; then
   say "App is running"
 else
   warn "The app started and then exited. Crash details:"

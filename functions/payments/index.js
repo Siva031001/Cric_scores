@@ -6,8 +6,13 @@
 // secret VERSIONS; never put either in the app, source code or Remote Config.
 const functions = require('firebase-functions');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onMessagePublished } = require('firebase-functions/v2/pubsub');
 const admin = require('firebase-admin');
 const H = require('./handlers');
+const P = require('./play');
+const R = require('./reports');
+const { makePlayApi } = require('./googleApi');
+const { INDIAN_STATES } = require('./states');
 
 const SECRETS = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'];
 
@@ -33,9 +38,9 @@ const makeDeps = () => {
 };
 
 // Turns our PayError into a Firebase error the app can read; hides everything else.
-const wrap = (fn) => async (request) => {
+const wrap = (fn, deps = makeDeps) => async (request) => {
   try {
-    return await fn(makeDeps(), request.auth && request.auth.uid, request.data || {});
+    return await fn(deps(), request.auth && request.auth.uid, request.data || {});
   } catch (e) {
     if (e instanceof H.PayError) throw new functions.https.HttpsError(e.code, e.message);
     console.error('payment function error', e && e.message); // never log secrets or full payloads
@@ -44,7 +49,7 @@ const wrap = (fn) => async (request) => {
 };
 const callable = (fn) => functions.https.onCall({ secrets: SECRETS, timeoutSeconds: 60 }, wrap(fn));
 
-exports.getBroadcastPlans = functions.https.onCall(async () => ({ plans: H.getPlans() }));
+exports.getBroadcastPlans = functions.https.onCall(async () => ({ plans: H.getPlans(), states: INDIAN_STATES }));
 exports.createBroadcastOrder = callable((d, uid, data) => H.createOrder(d, uid, data));
 exports.verifyBroadcastPayment = callable((d, uid, data) => H.verifyPayment(d, uid, data));
 exports.getMyPurchases = callable((d, uid) => H.getMyPurchases(d, uid));
@@ -72,4 +77,25 @@ exports.razorpayWebhook = functions.https.onRequest({ secrets: SECRETS }, async 
 exports.reconcileBroadcastPayments = onSchedule({ schedule: 'every 30 minutes', secrets: SECRETS }, async () => {
   const r = await H.reconcilePending(makeDeps());
   console.log('reconciled', r.activated);
+});
+
+// ── Google Play Billing ─────────────────────────────────────
+// Only these functions run as the Play billing account; they need no Razorpay secrets.
+const PLAY_SERVICE_ACCOUNT = 'cric-scores-play-billing@crik-runs.iam.gserviceaccount.com';
+const playDeps = () => ({ store, now: () => Date.now(), play: makePlayApi() });
+const playCallable = (fn) => functions.https.onCall({ serviceAccount: PLAY_SERVICE_ACCOUNT, timeoutSeconds: 60 }, wrap(fn, playDeps));
+
+exports.createPlayPurchase = playCallable((d, uid, data) => P.startPurchase(d, uid, data));
+exports.verifyPlayPurchase = playCallable((d, uid, data) => { H.requireUid(uid); return P.completePurchase(d, uid, data); });
+
+exports.playBillingNotifications = onMessagePublished(
+    { topic: 'cric-scores-play-billing-rtdn', serviceAccount: PLAY_SERVICE_ACCOUNT, retry: true },
+    async (event) => {
+      console.log('play notification', await P.handleNotification(playDeps(), event.data.message.json));
+    });
+
+exports.sendExternalSaleReports = onSchedule({ schedule: 'every 15 minutes', serviceAccount: PLAY_SERVICE_ACCOUNT }, async () => {
+  const r = await R.sendPending(playDeps());
+  if (r.failed) console.error('external sale reports failed', r.failed);
+  else console.log('external sale reports sent', r.sent);
 });

@@ -17,7 +17,7 @@ const INCLUDED = [
 export default function PricingPlansScreen({ navigation }: any) {
   const [plans, setPlans] = useState<BroadcastPlan[] | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { getPlans().then(setPlans).catch((e) => setError(e?.message ?? 'Could not load plans.')); }, []);
+  useEffect(() => { getPlans().then((r) => setPlans(r.plans)).catch((e) => setError(e?.message ?? 'Could not load plans.')); }, []);
 
   return (
     <View style={s.container}>
@@ -46,7 +46,7 @@ export default function PricingPlansScreen({ navigation }: any) {
           <Text style={s.h}>How to buy</Text>
           <Text style={s.item}>1. Open Live Score Broadcast.</Text>
           <Text style={s.item}>2. Preview the graphics for free.</Text>
-          <Text style={s.item}>3. Select a plan and pay with Razorpay.</Text>
+          <Text style={s.item}>3. Select a plan and pay.</Text>
           <Text style={s.item}>4. Your production link unlocks after the payment is verified.</Text>
           <TouchableOpacity style={s.cta} onPress={() => navigation.navigate('TickerStudio')}>
             <Text style={s.ctaTxt}>Open Live Score Broadcast</Text>

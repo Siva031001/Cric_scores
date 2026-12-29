@@ -54,7 +54,7 @@ if [ "$MODE" = "build" ]; then
 else
   echo
   echo "Installed. Launch it with:"
-  echo "  adb shell monkey -p com.cricketscorer -c android.intent.category.LAUNCHER 1"
+  echo "  adb shell monkey -p com.cricscores.live -c android.intent.category.LAUNCHER 1"
   echo
   echo "To watch app logs (paste these to Claude if something misbehaves):"
   echo "  adb logcat -s ReactNativeJS:V ReactNative:V AndroidRuntime:E"

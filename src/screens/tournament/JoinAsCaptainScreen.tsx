@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { Image, View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { resolveInviteCode, getTournamentPreview } from '../../utils/firebase';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
-import AppIcon from '../../components/AppIcon';
 
 export default function JoinAsCaptainScreen({ navigation }: any) {
   const [code, setCode] = useState('');
@@ -48,7 +47,7 @@ export default function JoinAsCaptainScreen({ navigation }: any) {
       <View style={s.content}>
         <View style={s.logoBlock}>
           <View style={s.logoRing}>
-            <AppIcon emoji="🏏" size={40} color={COLORS.primary} />
+            <Image source={require("../../assets/logo.png")} style={{ width: 72, height: 72, borderRadius: 36 }} />
           </View>
           <Text style={s.logoText}>CricketScorer</Text>
         </View>

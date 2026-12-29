@@ -9,7 +9,7 @@ Facts come from the code in this repo. Items marked (CONFIRM) are choices the co
 
 Effective date: [DATE]. Operator: [LEGAL NAME], [ADDRESS], [SUPPORT EMAIL].
 
-This policy covers the Cric Scores Android app (com.cricketscorer) and crik-runs.web.app.
+This policy covers the Cric Scores Android app (com.cricscores.live) and crik-runs.web.app.
 
 ### What we collect
 

@@ -1,9 +1,8 @@
 import { friendlyOtpError, withTimeout, OTP_REQUEST_TIMEOUT_MS } from "../../utils/otpErrors";
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar } from "react-native";
+import { Image, View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar } from "react-native";
 import { checkPhoneExists, createPinAccount, loginWithPin } from "../../utils/pinAuthService";
 import { startForgotPasswordOtp, verifyForgotPasswordOtp, checkOtpRateLimit, recordOtpSent } from "../../utils/pinAuthService";
-import AppIcon from "../../components/AppIcon";
 import { isValidPinFormat } from "../../utils/pinAuth";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Card from "../../components/Card";
@@ -216,7 +215,7 @@ export default function LoginScreen({ navigation }: any) {
           <View style={[styles.headerBlob, { backgroundColor: COLORS.purple, top: -20, right: 0 }]} />
         </View>
         <View style={styles.logoBadge}>
-          <AppIcon emoji="🏏" size={42} color={COLORS.primary} />
+          <Image source={require("../../assets/logo.png")} style={{ width: 84, height: 84, borderRadius: 42 }} />
         </View>
         <Text style={styles.appName}>CricketScorer</Text>
         <Text style={styles.tagline}>Score every ball, track every match</Text>

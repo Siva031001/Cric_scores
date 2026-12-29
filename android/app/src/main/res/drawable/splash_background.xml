@@ -1,15 +1,9 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ic_launcher_background"/>
     <item>
-        <color android:color="#ffffff"/>
-    </item>
-    <item
-        android:top="50dp"
-        android:bottom="50dp"
-        android:left="20dp"
-        android:right="20dp">
         <bitmap
-            android:src="@drawable/cric"
+            android:src="@drawable/splash_logo"
             android:gravity="center"
             android:tileMode="disabled"/>
     </item>
