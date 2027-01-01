@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert, Image, KeyboardAvoidingView, Platform, BackHandler } from "react-native";
 import TournamentStatsView from "../../components/TournamentStatsView";
 import { findMyCaptainTeam } from "../../utils/captainSquadApi";
-import { subscribeToTournament, updateTournament, getMyTeams, getMatchById, createPool, deletePool, renamePool, assignTeamToPool, removeTeamFromPool, addPoolMatch, arePoolsComplete, autoGenerateKnockoutBracket, editKnockoutFixtureTeams, startKnockoutMatch, createCaptainInvite, approveCaptainSubmission, deleteTournament, setManualKnockoutFixture, setTeamLockMode, setTeamsLocked, getTeamRegistrationStatus, getTeamProgressLabel, assignScorerToMatch, canScoreThisMatch, isAssignedScorer, getCurrentUser, getPoolQualifiers, validateTournamentDates, getTournamentDisplayStatus, indexTournamentPlayers } from "../../utils/firebase";
+import { scorerPhone } from "../../utils/scorerNotice";
+import { assignMatchScorer, sendScorerNotice, subscribeToTournament, updateTournament, getMyTeams, getMatchById, createPool, deletePool, renamePool, assignTeamToPool, removeTeamFromPool, addPoolMatch, arePoolsComplete, autoGenerateKnockoutBracket, editKnockoutFixtureTeams, startKnockoutMatch, createCaptainInvite, approveCaptainSubmission, deleteTournament, setManualKnockoutFixture, setTeamLockMode, setTeamsLocked, getTeamRegistrationStatus, getTeamProgressLabel, assignScorerToMatch, canScoreThisMatch, isAssignedScorer, getCurrentUser, getPoolQualifiers, validateTournamentDates, getTournamentDisplayStatus, indexTournamentPlayers } from "../../utils/firebase";
 import { Tournament, TournamentTeam, Team } from "../../types/cricket";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Header from "../../components/Header";
@@ -271,6 +272,18 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
 
   const [assignScorerMatchId, setAssignScorerMatchId] = useState<string | null>(null);
   const [assignScorerPhone, setAssignScorerPhone] = useState('');
+
+  // Saves the scorer on the fixture, copies it to the match if it has started, and notifies them.
+  const saveFixtureScorer = async (fixtureId: string, typed: string) => {
+    const phone = typed ? scorerPhone(typed) : null;
+    if (typed && !phone) throw new Error('Enter a 10-digit mobile number.');
+    await assignScorerToMatch(tournamentId, fixtureId, phone);
+    const fixture: any = [...(tournament?.matches ?? []), ...(tournament?.pools ?? []).flatMap((p: any) => p.matches ?? []), ...(tournament?.knockoutFixtures ?? [])]
+      .find((f: any) => f.id === fixtureId);
+    const title = `${fixture?.team1 ?? fixture?.homeTeamName ?? 'Match'} vs ${fixture?.team2 ?? fixture?.awayTeamName ?? ''} (${tournament?.name ?? 'Tournament'})`;
+    if (fixture?.matchId) await assignMatchScorer(fixture.matchId, { team1: fixture.team1 ?? fixture.homeTeamName, team2: fixture.team2 ?? fixture.awayTeamName, tournamentId }, phone);
+    else if (phone) await sendScorerNotice(phone, { title, tournamentId });
+  };
 
   const startMatchFlow = (match: any, team1Players: any[], team2Players: any[]) => {
     const overs = tournament?.format?.replace(" Overs", "") ?? "20";
@@ -1461,8 +1474,12 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
                 <TouchableOpacity
                   style={styles.modalAddBtn}
                   onPress={async () => {
-                    await assignScorerToMatch(tournamentId, assignScorerMatchId!, assignScorerPhone.trim() || null);
-                    setAssignScorerMatchId(null);
+                    try {
+                      await saveFixtureScorer(assignScorerMatchId!, assignScorerPhone.trim());
+                      setAssignScorerMatchId(null);
+                    } catch (e: any) {
+                      Alert.alert("Could not save", e?.message ?? "Please try again.");
+                    }
                   }}
                 >
                   <Text style={styles.modalAddText}>Save</Text>

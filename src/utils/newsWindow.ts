@@ -45,3 +45,12 @@ export const validateWindow = (
   if (end !== null && opts.endNotBefore !== undefined && end < opts.endNotBefore) return 'End date cannot be in the past';
   return null;
 };
+
+export type PosterPhase = 'scheduled' | 'live' | 'expired';
+
+/** Where a poster is against its own dates, whatever its moderation status. */
+export const posterPhase = (p: NewsWindow, now: number): PosterPhase => {
+  if (typeof p.endAt === 'number' && now > p.endAt) return 'expired';
+  if (typeof p.startAt === 'number' && now < p.startAt) return 'scheduled';
+  return 'live';
+};

@@ -416,3 +416,13 @@ exports.generateScorecardPdf = functions.https.onCall(async (request) => {
 
   return { url };
 });
+
+// Deletes the stored image of a News Feed poster that was removed or replaced.
+const { onValueWritten } = require("firebase-functions/v2/database");
+const { staleImage } = require("./newsImages");
+exports.cleanupPosterImage = onValueWritten(
+    { ref: "/newsFeed/{postId}", instance: "crik-runs-default-rtdb", region: "asia-southeast1" },
+    async (event) => {
+      const path = staleImage(event.data.before.val(), event.data.after.val(), event.params.postId);
+      if (path) await admin.storage().bucket().file(path).delete({ ignoreNotFound: true });
+    });

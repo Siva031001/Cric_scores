@@ -41,6 +41,8 @@ import MyMatchesScreen from "./src/screens/stats/MyMatchesScreen";
 import MatchHistoryDetailScreen from "./src/screens/stats/MatchHistoryDetailScreen";
 import PlayerStatsScreen from "./src/screens/stats/PlayerStatsScreen";
 import { createNavigationContainerRef } from "@react-navigation/native";
+import ScorerNoticeWatcher from "./src/components/ScorerNoticeWatcher";
+import NotificationsScreen from "./src/screens/settings/NotificationsScreen";
 import { Alert } from "react-native";
 import { subscribeToSessionValidity, logoutLocalSession } from "./src/utils/pinAuthService";
 import JoinAsCaptainScreen from "./src/screens/tournament/JoinAsCaptainScreen";
@@ -62,6 +64,10 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 const navigationRef = createNavigationContainerRef();
 const Stack = createNativeStackNavigator();
+
+const navigateWhenReady = (screen: string, params: object) => {
+  if (navigationRef.isReady()) (navigationRef as any).navigate(screen, params);
+};
 
 function SplashScreen() {
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
@@ -194,11 +200,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }}>
+      <ScorerNoticeWatcher navigate={navigateWhenReady} />
       <NavigationContainer ref={navigationRef}>
         <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName={user ? "Home" : "Login"}>
           {/* -- Auth -- */}
           <Stack.Screen name="Login"            component={LoginScreen} />
           <Stack.Screen name="ForgotPassword"   component={ForgotPasswordScreen} />
+          <Stack.Screen name="Notifications"    component={NotificationsScreen} />
 
           {/* -- Home -- */}
           <Stack.Screen name="Home"             component={HomeScreen} />

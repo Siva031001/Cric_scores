@@ -263,6 +263,21 @@ const run = async () => {
     attack('other user reads a blocked list', await read(`userHidden/${ATTACKER_UID}`, vTok));
     attack('other user changes a blocked list', await write(`userHidden/${ATTACKER_UID}/users/x`, vTok, true));
     mustWork('owner deletes own poster', await del('newsFeed/n1', vTok));
+
+    console.log('\nScorer notices');
+    const note = (from, extra) => ({ title: 'A vs B', from, createdAt: Date.now(), ...extra });
+    mustWork('match owner notifies the scorer', await write(`notifications/${ATTACKER_UID}/a`, vTok, note(VICTIM_UID, { matchId: 'm_victim' })));
+    mustWork('tournament organiser notifies the scorer', await write(`notifications/${ATTACKER_UID}/b`, vTok, note(VICTIM_UID, { tournamentId: 't_victim' })));
+    attack('stranger sends a notice about a match that is not theirs', await write(`notifications/${VICTIM_UID}/c`, aTok, note(ATTACKER_UID, { matchId: 'm_victim' })));
+    attack('notice with no match or tournament', await write(`notifications/${VICTIM_UID}/d`, aTok, note(ATTACKER_UID, {})));
+    attack('notice in someone else\'s name', await write(`notifications/${ATTACKER_UID}/e`, aTok, note(VICTIM_UID, { matchId: 'm_victim' })));
+    await patch('matches/m_victim', vTok, { assignedScorerPhone: ATTACKER_UID.replace('phone_', '') });
+    mustWork('assigned scorer can score the match', await patch('matches/m_victim', aTok, { assignedScorerTest: true }));
+    await patch('matches/m_victim', vTok, { assignedScorerPhone: null, assignedScorerTest: null });
+    mustWork('receiver marks it read', await patch(`notifications/${ATTACKER_UID}/a`, aTok, { read: true }));
+    mustWork('receiver reads own notices', await read(`notifications/${ATTACKER_UID}`, aTok));
+    attack('sender reads the receiver\'s notices', await read(`notifications/${ATTACKER_UID}`, vTok));
+    attack('sender edits a notice after sending', await patch(`notifications/${ATTACKER_UID}/a`, vTok, { title: 'changed' }));
   }
 
   // ── Live-stream overlay links: only the match's scorer manages them ──

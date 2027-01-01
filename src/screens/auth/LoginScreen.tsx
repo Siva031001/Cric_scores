@@ -1,13 +1,18 @@
 import { friendlyOtpError, withTimeout, OTP_REQUEST_TIMEOUT_MS } from "../../utils/otpErrors";
 import React, { useEffect, useRef, useState } from "react";
-import { Image, View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar } from "react-native";
+import { Linking, Image, View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, StatusBar } from "react-native";
 import { checkPhoneExists, createPinAccount, loginWithPin } from "../../utils/pinAuthService";
+import { saveUserProfile, syncProfileToLinkedPlayer } from "../../utils/firebase";
+import { checkRegistration } from "../../utils/registration";
+import { formatYMD, todayYMD } from "../../utils/dateFormat";
+import DateField from "../../components/DateField";
+import { PRIVACY_URL, TERMS_URL } from "../../constants/links";
 import { startForgotPasswordOtp, verifyForgotPasswordOtp, checkOtpRateLimit, recordOtpSent } from "../../utils/pinAuthService";
 import { isValidPinFormat } from "../../utils/pinAuth";
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from "../../constants/theme";
 import Card from "../../components/Card";
 
-type Mode = "phone" | "verify-otp" | "setup-pin" | "confirm-pin" | "login-pin";
+type Mode = "details" | "phone" | "verify-otp" | "setup-pin" | "confirm-pin" | "login-pin";
 
 export default function LoginScreen({ navigation }: any) {
   const [phone, setPhone] = useState("");
@@ -15,6 +20,8 @@ export default function LoginScreen({ navigation }: any) {
   const [pin, setPin] = useState("");
   const [confirmPinValue, setConfirmPinValue] = useState("");
   const [firstPin, setFirstPin] = useState("");
+  const [name, setName] = useState("");
+  const [dob, setDob] = useState("");
   const [loading, setLoading] = useState(false);
   const [otp, setOtp] = useState("");
   const [confirmation, setConfirmation] = useState<any>(null);
@@ -82,7 +89,7 @@ export default function LoginScreen({ navigation }: any) {
     try {
       setLoading(true);
       await confirmation.confirm(otp.trim());
-      setMode("setup-pin");
+      setMode("details");
       setPin("");
     } catch (error: any) {
       Alert.alert("Error", "Incorrect or expired code. Please try again.");
@@ -122,6 +129,20 @@ export default function LoginScreen({ navigation }: any) {
     }
   };
 
+  const handleDetailsNext = () => {
+    const problem = checkRegistration(name, dob);
+    if (problem) {
+      Alert.alert("Required", problem);
+      return;
+    }
+    setPin("");
+    setMode("setup-pin");
+  };
+
+  const openPage = (url: string) => {
+    Linking.openURL(url).catch(() => Alert.alert("Could not open the page", url));
+  };
+
   const handleSetupPinNext = () => {
     if (!isValidPinFormat(pin)) {
       Alert.alert("Invalid PIN", "PIN must be 4 to 6 digits.");
@@ -142,6 +163,13 @@ export default function LoginScreen({ navigation }: any) {
       setLoading(true);
       const digits = phone.replace(/\D/g, "");
       await createPinAccount(digits, firstPin);
+      try {
+        await saveUserProfile({ name: name.trim(), dob, mobile: digits });
+        await syncProfileToLinkedPlayer({ name: name.trim() });
+      } catch (e) {
+        console.warn("Could not save the new profile:", e);
+        Alert.alert("Account created", "Your name could not be saved. Please add it in Settings > Edit Profile.");
+      }
       navigation.replace("Home");
     } catch (error: any) {
       Alert.alert("Error", error?.message ?? "Could not create account.");
@@ -184,10 +212,13 @@ export default function LoginScreen({ navigation }: any) {
     setPin("");
     setFirstPin("");
     setConfirmPinValue("");
+    setName("");
+    setDob("");
   };
 
   const titleFor = () => {
     if (mode === "verify-otp") return "Verify your number";
+    if (mode === "details") return "About you";
     if (mode === "setup-pin") return "Create a PIN";
     if (mode === "confirm-pin") return "Confirm your PIN";
     if (mode === "login-pin") return "Enter your PIN";
@@ -196,6 +227,7 @@ export default function LoginScreen({ navigation }: any) {
 
   const subFor = () => {
     if (mode === "verify-otp") return "Enter the OTP sent to +91 " + phone;
+    if (mode === "details") return "Both are needed to create your account";
     if (mode === "setup-pin") return "Set a 4-6 digit PIN for +91 " + phone;
     if (mode === "confirm-pin") return "Re-enter your PIN to confirm";
     if (mode === "login-pin") return "Enter your PIN for +91 " + phone;
@@ -256,6 +288,16 @@ export default function LoginScreen({ navigation }: any) {
   </>
 )}
 
+        {mode === "details" && (
+          <>
+            <TextInput style={styles.nameInput} placeholder="Your name" placeholderTextColor={COLORS.textMuted} value={name} onChangeText={setName} maxLength={40} selectionColor={COLORS.primary} />
+            <DateField format="ISO" value={dob} onChange={setDob} placeholder="Date of birth" min="1920-01-01" max={formatYMD(todayYMD(), "ISO")} style={styles.dobField} />
+            <TouchableOpacity style={styles.btn} onPress={handleDetailsNext}>
+              <Text style={styles.btnText}>Continue</Text>
+            </TouchableOpacity>
+          </>
+        )}
+
         {mode === "setup-pin" && (
           <>
             <TextInput style={styles.otpInput} placeholder="Set 4-6 digit PIN" placeholderTextColor={COLORS.textMuted} keyboardType="number-pad" maxLength={6} secureTextEntry value={pin} onChangeText={setPin} selectionColor={COLORS.primary} />
@@ -298,7 +340,13 @@ export default function LoginScreen({ navigation }: any) {
       <Text style={styles.footer}>
         {mode === "login-pin"
           ? "Logging in here will sign you out of any other device."
-          : "By continuing, you agree to our Terms of Service"}
+          : (
+            <>
+              By continuing, you agree to our{" "}
+              <Text style={styles.link} onPress={() => openPage(TERMS_URL)}>Terms</Text> and{" "}
+              <Text style={styles.link} onPress={() => openPage(PRIVACY_URL)}>Privacy Policy</Text>
+            </>
+          )}
       </Text>
     </KeyboardAvoidingView>
   );
@@ -308,6 +356,9 @@ export default function LoginScreen({ navigation }: any) {
 // (a blue-ish #0a1628 / #1e2d45 scheme), so the app's first screen did not
 // look like the rest of the app. All of it now comes from the design tokens.
 const styles = StyleSheet.create({
+  nameInput: { backgroundColor: COLORS.card2, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.md, padding: 14, color: COLORS.text, fontSize: 16, marginBottom: SPACING.md },
+  dobField: { marginBottom: SPACING.md },
+  link: { color: COLORS.primaryLight, textDecorationLine: "underline" },
   container: { flex: 1, backgroundColor: COLORS.background, justifyContent: "center", paddingHorizontal: SPACING.lg + 4 },
   header: { alignItems: "center", marginBottom: SPACING.xl },
   // Wrapper that clips the decorative blobs to a band behind the logo, so

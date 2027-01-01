@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, ScrollView } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE } from '../constants/theme';
-import { DateFmt, YMD, parseYMD, formatYMD, todayYMD, ymdKey, monthGrid, addMonths, MONTH_NAMES } from '../utils/dateFormat';
+import { DateFmt, YMD, parseYMD, formatYMD, todayYMD, ymdKey, monthGrid, addMonths, MONTH_NAMES, yearsBetween } from '../utils/dateFormat';
 
 interface Props {
   value: string;
@@ -24,10 +24,11 @@ export default function DateField({ value, onChange, format, placeholder = 'Sele
   const picked = parseYMD(value, format);
   const start = picked ?? todayYMD();
   const [view, setView] = useState({ y: start.y, m: start.m });
+  const [pickingYear, setPickingYear] = useState(false);
   const lo = parseYMD(min, format); const hi = parseYMD(max, format);
   const today = todayYMD();
 
-  const show = () => { const b = parseYMD(value, format) ?? todayYMD(); setView({ y: b.y, m: b.m }); setOpen(true); };
+  const show = () => { setPickingYear(false); const b = parseYMD(value, format) ?? todayYMD(); setView({ y: b.y, m: b.m }); setOpen(true); };
   const blocked = (d: number) => { const k = ymdKey({ y: view.y, m: view.m, d }); return (!!lo && k < ymdKey(lo)) || (!!hi && k > ymdKey(hi)); };
   const pick = (d: number) => { onChange(formatYMD({ y: view.y, m: view.m, d } as YMD, format)); setOpen(false); };
 
@@ -43,10 +44,22 @@ export default function DateField({ value, onChange, format, placeholder = 'Sele
             <View style={s.nav}>
               <TouchableOpacity style={s.navBtn} onPress={() => setView(addMonths(view.y, view.m, -12))}><Text style={s.navTxt}>«</Text></TouchableOpacity>
               <TouchableOpacity style={s.navBtn} onPress={() => setView(addMonths(view.y, view.m, -1))}><Text style={s.navTxt}>‹</Text></TouchableOpacity>
-              <Text style={s.month}>{MONTH_NAMES[view.m - 1]} {view.y}</Text>
+              <TouchableOpacity style={s.monthBtn} onPress={() => setPickingYear(!pickingYear)}>
+                <Text style={s.month}>{MONTH_NAMES[view.m - 1]} {view.y} ▾</Text>
+              </TouchableOpacity>
               <TouchableOpacity style={s.navBtn} onPress={() => setView(addMonths(view.y, view.m, 1))}><Text style={s.navTxt}>›</Text></TouchableOpacity>
               <TouchableOpacity style={s.navBtn} onPress={() => setView(addMonths(view.y, view.m, 12))}><Text style={s.navTxt}>»</Text></TouchableOpacity>
             </View>
+            {pickingYear ? (
+              <ScrollView style={s.years} contentContainerStyle={s.yearGrid}>
+                {yearsBetween(lo?.y ?? today.y - 100, hi?.y ?? today.y + 10).map((y) => (
+                  <TouchableOpacity key={y} style={[s.year, y === view.y && s.cellOn]} onPress={() => { setView({ y, m: view.m }); setPickingYear(false); }}>
+                    <Text style={[s.dayTxt, y === view.y && s.dayTxtOn]}>{y}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            ) : (
+            <>
             <View style={s.week}>{['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <Text key={i} style={s.dow}>{d}</Text>)}</View>
             {monthGrid(view.y, view.m).map((w, wi) => (
               <View key={wi} style={s.week}>
@@ -63,6 +76,8 @@ export default function DateField({ value, onChange, format, placeholder = 'Sele
                 })}
               </View>
             ))}
+            </>
+            )}
             <View style={s.foot}>
               {clearable && !!value ? <TouchableOpacity onPress={() => { onChange(''); setOpen(false); }}><Text style={s.footTxt}>Clear</Text></TouchableOpacity> : <View />}
               <TouchableOpacity onPress={() => setOpen(false)}><Text style={s.footTxt}>Close</Text></TouchableOpacity>
@@ -75,6 +90,10 @@ export default function DateField({ value, onChange, format, placeholder = 'Sele
 }
 
 const s = StyleSheet.create({
+  monthBtn: { paddingVertical: 6, paddingHorizontal: 8 },
+  years: { maxHeight: 260 },
+  yearGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  year: { width: '25%', paddingVertical: 12, alignItems: 'center', borderRadius: RADIUS.md },
   field: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: COLORS.card, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 12, paddingVertical: 12 },
   fieldTxt: { ...TYPE.body, color: COLORS.text },
   icon: { fontSize: 16 },

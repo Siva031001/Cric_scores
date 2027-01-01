@@ -32,6 +32,7 @@ const wipeAccount = async (deps, uid) => {
 
   // Who this user blocked, and the poster reports they filed (keyed by their uid).
   updates[`userHidden/${uid}`] = null;
+  updates[`notifications/${uid}`] = null;
   const reports = (await store.get('posterReports')) || {};
   for (const [postId, byUser] of Object.entries(reports)) {
     if (byUser && byUser[uid]) updates[`posterReports/${postId}/${uid}`] = null;

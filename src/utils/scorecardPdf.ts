@@ -63,7 +63,7 @@ const tossLine = (match: any): string =>
 
 export const buildScorecardHtml = (matchId: string, match: any, helpers: Helpers): string => `
 <html><head><meta charset="utf-8"><style>
-  body { font-family: Helvetica, Arial, sans-serif; color: #111; padding: 8px; }
+  body { font-family: Helvetica, Arial, sans-serif; color: #111; padding: 8px; max-width: 420px; margin: 0 auto; }
   .wm { position: fixed; top: 42%; left: 0; width: 100%; text-align: center; font-size: 84px; font-weight: bold; letter-spacing: 8px;
         color: rgba(26, 111, 168, 0.07); transform: rotate(-28deg); z-index: -1; }
   .corner { text-align: right; font-size: 11px; color: #555; line-height: 1.4; }

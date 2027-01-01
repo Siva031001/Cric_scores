@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { checkDob } from '../../utils/registration';
+import DateField from '../../components/DateField';
+import { formatYMD, todayYMD } from '../../utils/dateFormat';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Image, ActivityIndicator, Modal, FlatList } from 'react-native';
 import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
 import { getUserProfile, saveUserProfile, getCurrentUser, uploadLocalImageToStorage, syncProfileToLinkedPlayer, getMyLinkedPlayerId } from '../../utils/firebase';
@@ -22,6 +25,7 @@ export default function ProfileEditScreen({ navigation }: any) {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
+  const [dob, setDob] = useState('');
   const [role, setRole] = useState<PlayerRole>('Batter');
   const [battingStyle, setBattingStyle] = useState<BattingStyle>('Right Hand');
   const [bowlingStyle, setBowlingStyle] = useState('');
@@ -37,6 +41,7 @@ export default function ProfileEditScreen({ navigation }: any) {
     if (p) {
       setName(p.name ?? '');
       setEmail(p.email ?? '');
+      setDob(p.dob ?? '');
       setRole(p.role ?? 'Batter');
       setBattingStyle(p.battingStyle ?? 'Right Hand');
       setBowlingStyle(mapLegacyBowlingStyle(p.bowlingStyle));
@@ -80,6 +85,8 @@ export default function ProfileEditScreen({ navigation }: any) {
 
   const handleSave = async () => {
     if (!name.trim()) { Alert.alert('Error', 'Please enter your name'); return; }
+    const dobProblem = dob ? checkDob(dob) : null;
+    if (dobProblem) { Alert.alert('Error', dobProblem); return; }
     if (locationType === 'Tamil Nadu' && validateLocation({ location: locationType, district })) { Alert.alert('Error', 'Please select your district'); return; }
     setSaving(true);
     try {
@@ -88,7 +95,7 @@ export default function ProfileEditScreen({ navigation }: any) {
         const user = getCurrentUser();
         if (user) photoUrl = await uploadLocalImageToStorage(photo, `profile_photos/${user.uid}.jpg`);
       }
-      await saveUserProfile({ name: name.trim(), mobile: mobile.trim(), email: email.trim(), role, battingStyle, ...(bowlingStyle ? { bowlingStyle } : {}), location: locationType, district: district.trim(), photo: photoUrl });
+      await saveUserProfile({ name: name.trim(), mobile: mobile.trim(), email: email.trim(), ...(dob ? { dob } : {}), role, battingStyle, ...(bowlingStyle ? { bowlingStyle } : {}), location: locationType, district: district.trim(), photo: photoUrl });
       // Mirror the details onto the shared players/{id} record so teams,
       // scorecards and other users see this person's real name, role and
       // photo — the profile node itself is readable only by its owner.
@@ -140,6 +147,10 @@ export default function ProfileEditScreen({ navigation }: any) {
             </View>
             <Text style={styles.label}>Email ID</Text>
             <TextInput style={[styles.input, styles.inputLast]} placeholder="Enter email address" placeholderTextColor={COLORS.textMuted} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+          <View style={{ marginTop: 12 }}>
+            <Text style={{ color: COLORS.textSecondary, marginBottom: 6 }}>Date of birth</Text>
+            <DateField format="ISO" value={dob} onChange={setDob} placeholder="Select date of birth" min="1920-01-01" max={formatYMD(todayYMD(), 'ISO')} />
+          </View>
           </Card>
 
           <SectionHeader title="Playing Details" />

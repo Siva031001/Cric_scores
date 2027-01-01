@@ -42,4 +42,8 @@ export const addMonths = (y: number, m: number, delta: number): { y: number; m: 
   return { y: Math.floor(idx / 12), m: (idx % 12 + 12) % 12 + 1 };
 };
 
+/** Newest first, both ends included. */
+export const yearsBetween = (from: number, to: number): number[] =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => to - i);
+
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

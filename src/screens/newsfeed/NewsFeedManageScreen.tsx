@@ -7,10 +7,10 @@ import DateField from '../../components/DateField';
 import { showInterstitial } from '../../ads/AdService';
 import {
   NewsPost, subscribeToNewsFeed, isCurrentUserAdmin, createNewsPost, updateNewsPost,
-  deleteNewsPost, setNewsPostStatus, getCurrentUser, subscribeToHidden, unblockAllUsers, subscribeToPosterReports,
+  deleteNewsPost, setNewsPostStatus, getCurrentUser, getServerNow, subscribeToHidden, unblockAllUsers, subscribeToPosterReports,
 } from '../../utils/firebase';
 import { HiddenContent, reportSummary } from '../../utils/posterModeration';
-import { parseDateInput, formatDateInput, validateWindow, isInWindow } from '../../utils/newsWindow';
+import { parseDateInput, formatDateInput, validateWindow, posterPhase } from '../../utils/newsWindow';
 
 // Add / edit / manage News Feed posters.
 //  - Everyone sees and manages their OWN posters.
@@ -51,6 +51,14 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
 
   const visible = isAdmin ? posts : posts.filter((p) => p.createdBy === me);
 
+  const expired = visible.filter((p) => posterPhase(p, getServerNow()) === 'expired');
+
+  const deleteExpired = () =>
+    Alert.alert('Delete expired posters', `Delete ${expired.length} expired poster${expired.length > 1 ? 's' : ''}? This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => Promise.all(expired.map((p) => deleteNewsPost(p.id))).catch((e) => Alert.alert('Error', e?.message)) },
+    ]);
+
   const startNew = () => {
     setEditing(null); setImageUri(null); setCaption(''); setStartText(''); setEndText(''); 
     setFormOpen(true);
@@ -85,7 +93,9 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
       }
       const wasNew = !editing;
       closeForm();
-      Alert.alert(editing ? 'Updated' : 'Posted', 'Your poster is live on the News Feed.');
+      const phase = posterPhase({ startAt, endAt }, getServerNow());
+      Alert.alert(editing ? 'Updated' : 'Posted', phase === 'live' ? 'Your poster is live on the News Feed.'
+        : phase === 'scheduled' ? 'Your poster will show from its start date.' : 'This poster has expired and will not show.');
       if (wasNew && !isAdmin) showInterstitial('news_poster').catch(() => {});
     } catch (e: any) {
       Alert.alert('Could not save poster', e?.message ?? 'Please try again.');
@@ -143,22 +153,31 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
             </TouchableOpacity>
           ) : null}
 
+          {expired.length > 0 && !formOpen ? (
+            <TouchableOpacity style={s.secondary} onPress={deleteExpired}>
+              <Text style={s.secondaryTxt}>Delete expired posters ({expired.length})</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {loading ? <ActivityIndicator style={{ marginTop: 30 }} color={COLORS.primary} /> : visible.length === 0 && !formOpen ? (
             <View style={s.empty}><Text style={s.emptyTxt}>No posters yet. Tap New to add one.</Text></View>
           ) : visible.map((p) => {
             const mine = p.createdBy === me;
+            const phase = posterPhase(p, getServerNow());
+            const over = phase === 'expired';
+            const label = over ? 'Expired' : p.status === 'published' && phase === 'scheduled' ? 'Scheduled' : statusLabel(p.status);
             return (
               <View key={p.id} style={s.item}>
                 <Image source={{ uri: p.imageUrl }} style={s.thumb} resizeMode="contain" />
                 <View style={s.itemBody}>
                   <Text style={s.itemCaption} numberOfLines={2}>{p.caption || 'No caption'}</Text>
-                  {(p.startAt || p.endAt) ? <Text style={s.note}>{p.startAt ? `From ${formatDateInput(p.startAt)} ` : ''}{p.endAt ? `Until ${formatDateInput(p.endAt)}` : ''}{p.status === 'published' && !isInWindow(p, Date.now()) ? '  •  Not showing now' : ''}</Text> : null}
-                  <Text style={[s.badge, p.status === 'published' && s.badgeOk, p.status === 'rejected' && s.badgeBad]}>{statusLabel(p.status)}{!mine && isAdmin ? '  •  by another user' : ''}</Text>
+                  {(p.startAt || p.endAt) ? <Text style={s.note}>{p.startAt ? `From ${formatDateInput(p.startAt)} ` : ''}{p.endAt ? `Until ${formatDateInput(p.endAt)}` : ''}</Text> : null}
+                  <Text style={[s.badge, p.status === 'published' && phase === 'live' && s.badgeOk, (p.status === 'rejected' || over) && s.badgeBad]}>{label}{!mine && isAdmin ? '  •  by another user' : ''}</Text>
                   {isAdmin && reports[p.id] ? <Text style={[s.badge, s.badgeBad]}>{reportSummary(reports[p.id])}</Text> : null}
                   <View style={s.actions}>
-                    {isAdmin && p.status === 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'published').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actOk}>Restore</Text></TouchableOpacity>}
-                    {isAdmin && p.status !== 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'rejected').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actBad}>Hide</Text></TouchableOpacity>}
-                    {mine && p.status !== 'rejected' && <TouchableOpacity onPress={() => startEdit(p)}><Text style={s.act}>Edit</Text></TouchableOpacity>}
+                    {!over && isAdmin && p.status === 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'published').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actOk}>Restore</Text></TouchableOpacity>}
+                    {!over && isAdmin && p.status !== 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'rejected').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actBad}>Hide</Text></TouchableOpacity>}
+                    {!over && mine && p.status !== 'rejected' && <TouchableOpacity onPress={() => startEdit(p)}><Text style={s.act}>Edit</Text></TouchableOpacity>}
                     {(mine || isAdmin) && <TouchableOpacity onPress={() => confirmDelete(p)}><Text style={s.actBad}>Delete</Text></TouchableOpacity>}
                   </View>
                 </View>

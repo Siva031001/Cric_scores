@@ -1,4 +1,5 @@
 import React from 'react';
+import { SUPPORT_EMAIL, PRIVACY_URL, TERMS_URL } from '../../constants/links';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Linking } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../../constants/theme';
 import Header from '../../components/Header';
@@ -32,7 +33,6 @@ export default function SettingsScreen({ navigation }: any) {
   const handleDeleteAccount = () => navigation.navigate('DeleteAccount');
 
   const SUPPORT_WHATSAPP = '9087600372';
-  const SUPPORT_EMAIL = 'Cric_score@gmail.com';
 
   const openWhatsApp = () => {
     const digits = SUPPORT_WHATSAPP.replace(/\D/g, '');
@@ -47,12 +47,18 @@ export default function SettingsScreen({ navigation }: any) {
     );
   };
 
+  const openPage = (url: string) => {
+    Linking.openURL(url).catch(() => Alert.alert('Could not open the page', url));
+  };
+
   const items = [
     { icon: '👤', label: 'Edit Profile', sublabel: 'Name, photo, playing role', onPress: () => navigation.navigate('ProfileEdit') },
     { icon: '👥', label: 'My Teams', sublabel: 'Manage your teams', onPress: () => navigation.navigate('MyTeams') },
     { icon: '📰', label: 'News Feed Posters', sublabel: 'Add, update & manage your posters', onPress: () => navigation.navigate('NewsFeedManage') },
     { icon: '📊', label: 'My Matches', sublabel: 'Match history & stats', onPress: () => navigation.navigate('MyMatches') },
-    { icon: '🔔', label: 'Notifications', sublabel: 'Coming soon', onPress: () => Alert.alert('Coming Soon', 'Notifications will be available soon!') },
+    { icon: '🔔', label: 'Notifications', sublabel: 'Matches you are asked to score', onPress: () => navigation.navigate('Notifications') },
+    { icon: '🔒', label: 'Privacy Policy', sublabel: 'How your data is used', onPress: () => openPage(PRIVACY_URL) },
+    { icon: '📄', label: 'Terms & Conditions', sublabel: 'Rules for using the app', onPress: () => openPage(TERMS_URL) },
     { icon: '🚪', label: 'Logout', sublabel: 'Sign out of your account', onPress: handleLogout, warning: true },
     { icon: '🗑️', label: 'Delete Account', sublabel: 'Permanently delete all data', onPress: handleDeleteAccount, danger: true },
   ];

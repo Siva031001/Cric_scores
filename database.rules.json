@@ -30,6 +30,15 @@
         ".write": false
       }
     },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && ((auth.uid === $uid && data.exists()) || (!data.exists() && newData.child('from').val() === auth.uid && ((newData.child('matchId').exists() && root.child('matches').child(newData.child('matchId').val()).child('scorerId').val() === auth.uid) || (newData.child('tournamentId').exists() && root.child('tournaments').child(newData.child('tournamentId').val()).child('createdBy').val() === auth.uid))))",
+          ".validate": "newData.hasChildren(['title', 'from', 'createdAt']) && newData.child('title').isString() && newData.child('title').val().length <= 120 && newData.child('createdAt').isNumber()"
+        }
+      }
+    },
     "userHidden": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",

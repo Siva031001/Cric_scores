@@ -1,5 +1,6 @@
 ﻿import { playerIndexEntries, findPlayerTeam, captainName, hasPlayedMatches } from './participation';
 import type { HiddenContent } from './posterModeration';
+import { noticeList, ScorerNotice } from './scorerNotice';
 import { planCaptainInvite } from './captainInvite';
 import database from '@react-native-firebase/database';
 import auth from '@react-native-firebase/auth';
@@ -233,12 +234,13 @@ export const getMyHomepageMatches = async () => {
   const user = getCurrentUser();
   if (!user) return [];
   const linkedPlayerId = await getMyLinkedPlayerId();
-  const [played, scored] = await Promise.all([
+  const [played, scored, assigned] = await Promise.all([
     linkedPlayerId ? getMatchesForPlayer(linkedPlayerId) : Promise.resolve([]),
     _getScorerIndexMatches(user.uid),
+    _getAssignedMatches(user.uid),
   ]);
   const byId = new Map<string, any>();
-  [...played, ...scored].forEach((m: any) => { if (m?.id) byId.set(m.id, m); });
+  [...played, ...scored, ...assigned].forEach((m: any) => { if (m?.id) byId.set(m.id, m); });
   return Array.from(byId.values()).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
 };
 
@@ -1325,6 +1327,14 @@ export const attachMatchIdToFixture = async (tournamentId, tournamentMatchId, ma
   const tournament = snap.val();
   if (!tournament) return;
 
+  // A scorer chosen before the start must carry over to the match itself.
+  const fixture = [
+    ...(tournament.matches ?? []), ...(tournament.pools ?? []).flatMap((p) => p.matches ?? []), ...(tournament.knockoutFixtures ?? []),
+  ].find((f) => f.id === tournamentMatchId);
+  if (fixture?.assignedScorerPhone) {
+    await database().ref(`matches/${matchId}`).update({ assignedScorerPhone: fixture.assignedScorerPhone });
+  }
+
   if ((tournament.matches ?? []).some((m) => m.id === tournamentMatchId)) {
     await database().ref(`tournaments/${tournamentId}`).update({
       matches: (tournament.matches ?? []).map((m) =>
@@ -1654,6 +1664,50 @@ export const assignScorerToMatch = async (tournamentId, matchId, phone) => {
       f.id === matchId ? { ...f, assignedScorerPhone: key } : f
     );
     await database().ref(`tournaments/${tournamentId}`).update({ knockoutFixtures: updatedFixtures });
+  }
+};
+
+// Any match can have one extra scorer. The number is stored on the match (canManageMatch
+// already honours it) and that person gets a notice under notifications/{their uid}.
+export const sendScorerNotice = async (phone: string, notice: { title: string; matchId?: string; tournamentId?: string }) => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) throw new Error('Please sign in first.');
+  await database().ref(`notifications/phone_${phone}`).push({
+    title: notice.title.slice(0, 120), from: uid, createdAt: database.ServerValue.TIMESTAMP,
+    ...(notice.matchId ? { matchId: notice.matchId } : {}),
+    ...(notice.tournamentId ? { tournamentId: notice.tournamentId } : {}),
+  });
+};
+
+/** phone = null removes the assigned scorer. */
+export const assignMatchScorer = async (
+  matchId: string, match: { team1?: string; team2?: string; tournamentId?: string | null }, phone: string | null,
+) => {
+  await database().ref(`matches/${matchId}`).update({ assignedScorerPhone: phone });
+  if (phone) {
+    await sendScorerNotice(phone, {
+      title: `${match.team1} vs ${match.team2}`, matchId, ...(match.tournamentId ? { tournamentId: match.tournamentId } : {}),
+    });
+  }
+};
+
+export const subscribeToNotices = (uid: string, callback: (notices: ScorerNotice[]) => void) => {
+  const ref = database().ref(`notifications/${uid}`);
+  const handler = ref.on('value', (s) => callback(noticeList(s.val())), () => callback([]));
+  return () => ref.off('value', handler);
+};
+
+export const markNoticeRead = (uid: string, id: string) => database().ref(`notifications/${uid}/${id}`).update({ read: true });
+
+// Matches this account was asked to score, so they show on the home screen too.
+const _getAssignedMatches = async (uid: string) => {
+  try {
+    const notices = noticeList((await database().ref(`notifications/${uid}`).once('value')).val());
+    const ids = Array.from(new Set(notices.map((n) => n.matchId).filter(Boolean))) as string[];
+    const snaps = await Promise.all(ids.slice(0, 20).map((id) => database().ref(`matches/${id}`).once('value')));
+    return snaps.map((s) => s.val()).filter((m) => m && uid === 'phone_' + m.assignedScorerPhone);
+  } catch {
+    return [];
   }
 };
 

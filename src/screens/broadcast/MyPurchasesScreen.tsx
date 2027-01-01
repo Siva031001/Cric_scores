@@ -5,6 +5,7 @@ import { COLORS, RADIUS, SPACING, TYPE } from '../../constants/theme';
 import Header from '../../components/Header';
 import { getMyPurchases, getInvoiceData, requestRefund, formatMoney } from '../../utils/broadcast';
 import { createInvoicePdf } from '../../utils/invoicePdf';
+import { SUPPORT_EMAIL } from '../../constants/links';
 
 const REASONS: [string, string][] = [
   ['duplicate_payment', 'Duplicate payment'], ['plan_not_activated', 'Plan not activated'], ['technical_issue', 'Technical issue'],
@@ -15,7 +16,6 @@ const REFUND_TEXT: Record<string, string> = {
   requested: 'Requested', under_review: 'Under review', approved: 'Approved', rejected: 'Rejected', processing: 'Processing', processed: 'Processed', failed: 'Failed',
 };
 const fmt = (ms?: number | null) => (ms ? new Date(ms).toLocaleString('en-IN') : '-');
-const SUPPORT_EMAIL = 'Cric_score@gmail.com';
 
 // Active plan + purchase history. Everything shown comes from the backend.
 export default function MyPurchasesScreen({ navigation }: any) {

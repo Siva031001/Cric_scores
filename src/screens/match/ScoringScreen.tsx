@@ -1,7 +1,8 @@
 import { RUN_OUT_DELIVERIES, runOutRunOptions, runsQuestion, needsAttribution, runOutDeliveryFields, RunOutDelivery, RunOutAttr } from "../../utils/runOutFlow";
+import AssignScorerModal from "../../components/AssignScorerModal";
 import React, { useEffect, useState, useRef } from "react";
 import { View, Text, TouchableOpacity, Pressable, StyleSheet, Alert, ScrollView, Share, ActivityIndicator, Modal, TextInput } from "react-native";
-import { subscribeToMatch, updateMatch } from "../../utils/firebase";
+import { getCurrentUser, subscribeToMatch, updateMatch } from "../../utils/firebase";
 // Only formatting and stat-map helpers remain from the old module. The
 // scoring functions (processBall, undoLastBall, getStrikeRotationRuns,
 // getNBBatterRuns, getWDBatterRuns) are deliberately NOT imported: the rules
@@ -142,6 +143,7 @@ export default function ScoringScreen({ route, navigation }: any) {
   // "More runs" covers 5 and 7+, which the old six-button row could not
   // express at all, plus the boundary / overthrow distinction.
   const [showMoreRuns, setShowMoreRuns] = useState(false);
+  const [showAssignScorer, setShowAssignScorer] = useState(false);
   const [showOverSummary, setShowOverSummary] = useState(false);
   const [moreRunsInput, setMoreRunsInput] = useState("5");
   const [moreRunsIsBoundary, setMoreRunsIsBoundary] = useState(false);
@@ -1521,8 +1523,16 @@ useEffect(() => {
           <TouchableOpacity style={[s.cancelBtn, { marginTop: 8 }]} onPress={() => { setShowMoreRuns(false); setShowShortRun(true); }}>
             <Text style={[s.cancelTxt, { color: COLORS.orange }]}>A run was called short</Text>
           </TouchableOpacity>
+          {/* The assigned scorer cannot hand the match on; only the owner or organiser can. */}
+          {(match.scorerId === getCurrentUser()?.uid || match.assignedScorerPhone !== getCurrentUser()?.uid?.replace("phone_", "")) && (
+            <TouchableOpacity style={[s.cancelBtn, { marginTop: 8 }]} onPress={() => { setShowMoreRuns(false); setShowAssignScorer(true); }}>
+              <Text style={s.cancelTxt}>Assign Scorer</Text>
+            </TouchableOpacity>
+          )}
         </View></View>
       </Modal>
+
+      <AssignScorerModal visible={showAssignScorer} matchId={matchId} match={match} onClose={() => setShowAssignScorer(false)} />
 
       <OverSummaryModal
         visible={showOverSummary}
