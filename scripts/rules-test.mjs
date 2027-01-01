@@ -95,17 +95,23 @@ const tokenFor = async (uid) => {
 
 const url = (path, token) => {
   const q = new URLSearchParams({ ns: NS });
-  if (token === 'admin') q.set('auth', 'owner');       // emulator superuser, bypasses rules
-  else if (token) q.set('auth', token);
+  if (token && token !== 'admin') q.set('auth', token);
   return `http://${DB}/${path}.json?${q}`;
 };
 
-const read = async (path, token) => (await fetch(url(path, token))).status;
-const write = async (path, token, body) =>
-  (await fetch(url(path, token), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
-const patch = async (path, token, body) =>
-  (await fetch(url(path, token), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
-const del = async (path, token) => (await fetch(url(path, token), { method: 'DELETE' })).status;
+// 'admin' is the emulator superuser, used only to set up data; it bypasses the rules.
+const send = async (method, path, token, body) => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token === 'admin') headers.Authorization = 'Bearer owner';
+  const { status } = await fetch(url(path, token), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  // A failed setup write makes every later result meaningless, so stop at once.
+  if (token === 'admin' && status !== 200) throw new Error(`test setup failed: ${method} ${path} returned HTTP ${status}`);
+  return status;
+};
+const read = (path, token) => send('GET', path, token);
+const write = (path, token, body) => send('PUT', path, token, body);
+const patch = (path, token, body) => send('PATCH', path, token, body);
+const del = (path, token) => send('DELETE', path, token);
 
 const VICTIM = '9990001111';
 const VICTIM_UID = 'phone_' + VICTIM;
@@ -244,6 +250,18 @@ const run = async () => {
     attack('owner re-publishes a poster an admin hid', await patch('newsFeed/n1', vTok, { status: 'published' }));
     mustWork('admin restores a poster', await patch('newsFeed/n1', adminTok, { status: 'published' }));
     mustWork('signed-in user reads the feed', await read('newsFeed', aTok));
+    const report = { reason: 'spam', createdAt: Date.now() };
+    mustWork('user reports a poster', await write(`posterReports/n1/${ATTACKER_UID}`, aTok, report));
+    attack('same user reports it again', await write(`posterReports/n1/${ATTACKER_UID}`, aTok, report));
+    attack('user reports in someone else\'s name', await write(`posterReports/n1/${VICTIM_UID}`, aTok, report));
+    attack('report on a poster that does not exist', await write(`posterReports/nope/${ATTACKER_UID}`, aTok, report));
+    attack('report with a made-up reason', await write(`posterReports/n4/${ATTACKER_UID}`, aTok, { ...report, reason: 'x'.repeat(500) }));
+    attack('ordinary user reads the reports', await read('posterReports', aTok));
+    mustWork('admin reads the reports', await read('posterReports', adminTok));
+    mustWork('user blocks another user', await write(`userHidden/${ATTACKER_UID}/users/${VICTIM_UID}`, aTok, true));
+    mustWork('user reads own blocked list', await read(`userHidden/${ATTACKER_UID}`, aTok));
+    attack('other user reads a blocked list', await read(`userHidden/${ATTACKER_UID}`, vTok));
+    attack('other user changes a blocked list', await write(`userHidden/${ATTACKER_UID}/users/x`, vTok, true));
     mustWork('owner deletes own poster', await del('newsFeed/n1', vTok));
   }
 

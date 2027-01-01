@@ -88,8 +88,8 @@ android {
         applicationId "com.cricscores.live"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
         // How plans are sold: razorpay (direct APK), play (Google Play only) or
         // choice (Google Play's screen offering Google or Razorpay). Play Store builds must
         // use play or choice: -PbillingMode=play

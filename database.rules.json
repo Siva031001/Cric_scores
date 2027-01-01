@@ -30,6 +30,27 @@
         ".write": false
       }
     },
+    "userHidden": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$kind": {
+          "$id": {
+            ".validate": "($kind === 'posts' || $kind === 'users') && newData.val() === true"
+          }
+        }
+      }
+    },
+    "posterReports": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$postId": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('newsFeed').child($postId).exists()",
+          ".validate": "newData.hasChildren(['reason', 'createdAt']) && newData.child('reason').isString() && newData.child('reason').val().matches(/^(offensive|spam|false|other)$/) && newData.child('createdAt').isNumber()"
+        }
+      }
+    },
     "newsFeed": {
       ".read": "auth != null",
       ".indexOn": [

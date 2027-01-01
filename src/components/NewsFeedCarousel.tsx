@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Dimensions, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Dimensions, Modal, Alert } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPE, SHADOW } from '../constants/theme';
-import { NewsPost, subscribeToNewsFeed, getServerNow, syncServerClock } from '../utils/firebase';
+import { NewsPost, subscribeToNewsFeed, getServerNow, syncServerClock, getCurrentUser, subscribeToHidden, reportNewsPost, blockUser } from '../utils/firebase';
+import { HiddenContent, REPORT_REASONS, withoutHidden } from '../utils/posterModeration';
 import { isInWindow } from '../utils/newsWindow';
 
 const CARD_WIDTH = Math.round(Dimensions.get('window').width * 0.8);
@@ -17,6 +18,11 @@ export default function NewsFeedCarousel() {
 
   const [all, setAll] = useState<NewsPost[]>([]);
   const [tick, setTick] = useState(0);
+  const [hidden, setHidden] = useState<HiddenContent>({});
+  const [choosingReason, setChoosingReason] = useState(false);
+  const me = getCurrentUser()?.uid;
+
+  useEffect(() => subscribeToHidden(setHidden), []);
 
   useEffect(() => { syncServerClock(); return subscribeToNewsFeed(setAll); }, []);
   // Re-check the Start / End dates every minute so posters appear and
@@ -24,8 +30,31 @@ export default function NewsFeedCarousel() {
   useEffect(() => { const id = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(id); }, []);
   useEffect(() => {
     const now = getServerNow();
-    setPosts(all.filter((p) => p.status === 'published' && isInWindow(p, now)));
-  }, [all, tick]);
+    setPosts(withoutHidden(all, hidden).filter((p) => p.status === 'published' && isInWindow(p, now)));
+  }, [all, tick, hidden]);
+
+  const close = () => { setOpen(null); setChoosingReason(false); };
+
+  const report = async (reason: string) => {
+    const post = open;
+    close();
+    if (!post) return;
+    try {
+      await reportNewsPost(post.id, reason);
+      Alert.alert('Reported', 'Thank you. You will not see this poster again, and an admin will review it.');
+    } catch (e: any) {
+      Alert.alert('Could not report', e?.message ?? 'Please try again.');
+    }
+  };
+
+  const block = () => {
+    const post = open;
+    if (!post) return;
+    Alert.alert('Block this user', 'You will not see any posters from this user. You can undo this in Settings > News Feed Posters.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Block', style: 'destructive', onPress: () => { close(); blockUser(post.createdBy).catch((e) => Alert.alert('Could not block', e?.message ?? 'Please try again.')); } },
+    ]);
+  };
 
   return (
     <View style={s.wrap}>
@@ -49,10 +78,22 @@ export default function NewsFeedCarousel() {
         </ScrollView>
       )}
 
-      <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
-        <TouchableOpacity style={s.viewer} activeOpacity={1} onPress={() => setOpen(null)}>
+      <Modal visible={!!open} transparent animationType="fade" onRequestClose={close}>
+        <TouchableOpacity style={s.viewer} activeOpacity={1} onPress={close}>
           {open ? <Image source={{ uri: open.imageUrl }} style={s.viewerImg} resizeMode="contain" /> : null}
           {open?.caption ? <Text style={s.viewerCaption}>{open.caption}</Text> : null}
+          {open && open.createdBy !== me ? (
+            <View style={s.modRow}>
+              {choosingReason ? REPORT_REASONS.map(([key, label]) => (
+                <TouchableOpacity key={key} style={s.modBtn} onPress={() => report(key)}><Text style={s.modTxt}>{label}</Text></TouchableOpacity>
+              )) : (
+                <>
+                  <TouchableOpacity style={s.modBtn} onPress={() => setChoosingReason(true)}><Text style={s.modTxt}>Report</Text></TouchableOpacity>
+                  <TouchableOpacity style={s.modBtn} onPress={block}><Text style={s.modTxt}>Block this user</Text></TouchableOpacity>
+                </>
+              )}
+            </View>
+          ) : null}
           <Text style={s.viewerHint}>Tap anywhere to close</Text>
         </TouchableOpacity>
       </Modal>
@@ -73,7 +114,10 @@ const s = StyleSheet.create({
   emptyTitle: { ...TYPE.title, color: COLORS.text },
   emptySub: { ...TYPE.body, fontSize: 13, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
   viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center', padding: SPACING.md },
-  viewerImg: { width: '100%', height: '80%' },
+  viewerImg: { width: '100%', height: '70%' },
+  modRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: SPACING.sm, marginTop: SPACING.md },
+  modBtn: { borderWidth: 1, borderColor: '#ffffff55', borderRadius: RADIUS.md, paddingHorizontal: SPACING.md, paddingVertical: 10 },
+  modTxt: { ...TYPE.body, fontSize: 13, color: '#fff' },
   viewerCaption: { ...TYPE.body, color: '#fff', textAlign: 'center', marginTop: SPACING.sm },
   viewerHint: { ...TYPE.caption, color: COLORS.textMuted, marginTop: SPACING.sm },
 });

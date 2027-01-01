@@ -30,6 +30,13 @@ const wipeAccount = async (deps, uid) => {
   const open = await store.get(`openOrders/${uid}`);
   if (open) updates[`openOrders/${uid}`] = null;
 
+  // Who this user blocked, and the poster reports they filed (keyed by their uid).
+  updates[`userHidden/${uid}`] = null;
+  const reports = (await store.get('posterReports')) || {};
+  for (const [postId, byUser] of Object.entries(reports)) {
+    if (byUser && byUser[uid]) updates[`posterReports/${postId}/${uid}`] = null;
+  }
+
   // The player record stays (old scorecards use it) but becomes an anonymous guest:
   // no account, no phone number, no photo, so nothing can re-link to it.
   const players = (await store.queryEqual('players', 'accountId', uid)) || {};

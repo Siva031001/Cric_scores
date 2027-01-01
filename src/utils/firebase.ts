@@ -1,4 +1,5 @@
 ﻿import { playerIndexEntries, findPlayerTeam, captainName, hasPlayedMatches } from './participation';
+import type { HiddenContent } from './posterModeration';
 import { planCaptainInvite } from './captainInvite';
 import database from '@react-native-firebase/database';
 import auth from '@react-native-firebase/auth';
@@ -1951,6 +1952,45 @@ export const updateNewsPost = async (post: NewsPost, changes: { caption?: string
 
 export const deleteNewsPost = async (postId: string) => {
   await database().ref(`newsFeed/${postId}`).remove();
+};
+
+// Reporting and blocking. userHidden/{uid} is private to that user; posterReports are
+// written once per user per poster and can be read only by admins.
+export const subscribeToHidden = (callback: (hidden: HiddenContent) => void) => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) return () => {};
+  const ref = database().ref(`userHidden/${uid}`);
+  const handler = ref.on('value', (s) => callback(s.val() ?? {}), () => callback({}));
+  return () => ref.off('value', handler);
+};
+
+export const reportNewsPost = async (postId: string, reason: string) => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) throw new Error('Please sign in first.');
+  // A second report of the same poster is refused by the rules; hiding it still works.
+  await database().ref(`posterReports/${postId}/${uid}`).set({ reason, createdAt: database.ServerValue.TIMESTAMP }).catch(async (e) => {
+    const mine = await database().ref(`userHidden/${uid}/posts/${postId}`).once('value');
+    if (!mine.exists()) throw e;
+  });
+  await database().ref(`userHidden/${uid}/posts/${postId}`).set(true);
+};
+
+export const blockUser = async (blockedUid: string) => {
+  const uid = getCurrentUser()?.uid;
+  if (!uid) throw new Error('Please sign in first.');
+  await database().ref(`userHidden/${uid}/users/${blockedUid}`).set(true);
+};
+
+export const unblockAllUsers = async () => {
+  const uid = getCurrentUser()?.uid;
+  if (uid) await database().ref(`userHidden/${uid}/users`).remove();
+};
+
+/** Admin only: reports grouped by poster id. */
+export const subscribeToPosterReports = (callback: (reports: Record<string, Record<string, { reason: string }>>) => void) => {
+  const ref = database().ref('posterReports');
+  const handler = ref.on('value', (s) => callback(s.val() ?? {}), () => callback({}));
+  return () => ref.off('value', handler);
 };
 
 /** Admin only (enforced by the database rules): approve or reject a post. */

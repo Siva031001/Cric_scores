@@ -7,8 +7,9 @@ import DateField from '../../components/DateField';
 import { showInterstitial } from '../../ads/AdService';
 import {
   NewsPost, subscribeToNewsFeed, isCurrentUserAdmin, createNewsPost, updateNewsPost,
-  deleteNewsPost, setNewsPostStatus, getCurrentUser,
+  deleteNewsPost, setNewsPostStatus, getCurrentUser, subscribeToHidden, unblockAllUsers, subscribeToPosterReports,
 } from '../../utils/firebase';
+import { HiddenContent, reportSummary } from '../../utils/posterModeration';
 import { parseDateInput, formatDateInput, validateWindow, isInWindow } from '../../utils/newsWindow';
 
 // Add / edit / manage News Feed posters.
@@ -30,6 +31,12 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
   const [saving, setSaving] = useState(false);
 
   const me = getCurrentUser()?.uid;
+  const [hidden, setHidden] = useState<HiddenContent>({});
+  const [reports, setReports] = useState<Record<string, Record<string, { reason: string }>>>({});
+  const blockedCount = Object.keys(hidden.users ?? {}).length;
+
+  useEffect(() => subscribeToHidden(setHidden), []);
+  useEffect(() => (isAdmin ? subscribeToPosterReports(setReports) : undefined), [isAdmin]);
 
   useEffect(() => {
     isCurrentUserAdmin().then(setIsAdmin);
@@ -130,6 +137,12 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
             </View>
           )}
 
+          {blockedCount > 0 && !formOpen ? (
+            <TouchableOpacity style={s.secondary} onPress={() => unblockAllUsers().catch((e) => Alert.alert('Error', e?.message))}>
+              <Text style={s.secondaryTxt}>Unblock all blocked users ({blockedCount})</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {loading ? <ActivityIndicator style={{ marginTop: 30 }} color={COLORS.primary} /> : visible.length === 0 && !formOpen ? (
             <View style={s.empty}><Text style={s.emptyTxt}>No posters yet. Tap New to add one.</Text></View>
           ) : visible.map((p) => {
@@ -141,6 +154,7 @@ export default function NewsFeedManageScreen({ navigation, route }: any) {
                   <Text style={s.itemCaption} numberOfLines={2}>{p.caption || 'No caption'}</Text>
                   {(p.startAt || p.endAt) ? <Text style={s.note}>{p.startAt ? `From ${formatDateInput(p.startAt)} ` : ''}{p.endAt ? `Until ${formatDateInput(p.endAt)}` : ''}{p.status === 'published' && !isInWindow(p, Date.now()) ? '  •  Not showing now' : ''}</Text> : null}
                   <Text style={[s.badge, p.status === 'published' && s.badgeOk, p.status === 'rejected' && s.badgeBad]}>{statusLabel(p.status)}{!mine && isAdmin ? '  •  by another user' : ''}</Text>
+                  {isAdmin && reports[p.id] ? <Text style={[s.badge, s.badgeBad]}>{reportSummary(reports[p.id])}</Text> : null}
                   <View style={s.actions}>
                     {isAdmin && p.status === 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'published').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actOk}>Restore</Text></TouchableOpacity>}
                     {isAdmin && p.status !== 'rejected' && <TouchableOpacity onPress={() => setNewsPostStatus(p.id, 'rejected').catch((e) => Alert.alert('Error', e?.message))}><Text style={s.actBad}>Hide</Text></TouchableOpacity>}
